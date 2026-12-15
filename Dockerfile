@@ -9,7 +9,7 @@ COPY web ./web
 COPY static/app.js /committed.js
 RUN npx tsc && { cmp -s static/app.js /committed.js || { echo "static/app.js is stale: run npm run build"; exit 1; }; }
 
-FROM golang:1.26-alpine AS src
+FROM golang:1.27-alpine AS src
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
