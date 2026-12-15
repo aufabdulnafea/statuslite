@@ -53,8 +53,11 @@ type dashView struct {
 type page struct {
 	Site, Title, Error, Flash, Next string
 	User                            *User
-	Setup, CanRegister              bool
-	Refresh                         int // seconds between auto-reloads; 0 = off
+	Setup, CanRegister, MailReady   bool
+	Token                           string       // signed token carried by the 2FA and reset forms
+	TOTPSecret                      string       // shown while turning on two-factor
+	TOTPQR                          template.URL // the same secret as a QR code
+	Refresh                         int          // seconds between auto-reloads; 0 = off
 	Path                            string
 	Back                            string // local page to return to after an admin action
 	Dashboards                      []dashView
@@ -108,6 +111,10 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 	mux.HandleFunc("GET /register", s.register)
 	mux.HandleFunc("POST /register", s.register)
 	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET /forgot", s.forgot)
+	mux.HandleFunc("POST /forgot", s.forgot)
+	mux.HandleFunc("GET /reset", s.reset)
+	mux.HandleFunc("POST /reset", s.reset)
 	mux.HandleFunc("GET /account", s.account)
 	mux.HandleFunc("POST /account", s.account)
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
@@ -144,9 +151,12 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	s.m.mu.Lock()
 	p.Site = s.m.settings.Title
 	p.CanRegister = s.m.settings.AllowRegistration || len(s.m.users) == 0
+	p.MailReady = s.m.settings.SMTP.Host != "" && s.m.settings.URL != ""
 	s.m.mu.Unlock()
 	if p.Flash == "" {
-		p.Flash = map[string]string{"saved": "Saved.", "deleted": "Deleted.", "password": "Password changed.", "tested": "Saved. Test sent: check that it arrived."}[r.URL.Query().Get("ok")]
+		p.Flash = map[string]string{"saved": "Saved.", "deleted": "Deleted.", "password": "Password changed.", "tested": "Saved. Test sent: check that it arrived.",
+			"email": "Email address saved.", "2fa-on": "Two-factor authentication is on.", "2fa-off": "Two-factor authentication is off.",
+			"reset": "Password changed. Log in with your new password.", "mail": "Saved. Test email sent: check the inbox."}[r.URL.Query().Get("ok")]
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -252,18 +262,44 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusTooManyRequests, "Too many attempts. Try again in a few minutes.")
 		return
 	}
-	name := r.FormValue("username")
+	if tok := r.FormValue("token"); tok != "" { // step 2: the authenticator code
+		u := s.fromToken(tok, "2fa:")
+		if u == nil {
+			fail(http.StatusUnauthorized, "That sign-in took too long. Log in again.")
+			return
+		}
+		if s.lim.blocked("2fa:" + u.Name) { // per account too, so many IPs can't share the guessing
+			fail(http.StatusTooManyRequests, "Too many attempts. Try again in a few minutes.")
+			return
+		}
+		if err := s.m.useCode(u.Name, r.FormValue("code")); err != nil {
+			s.lim.fail(ip)
+			s.lim.fail("2fa:" + u.Name)
+			log.Printf("2fa failed for %q from %s", u.Name, ip)
+			s.render(w, r, http.StatusUnauthorized, "login2fa", page{Title: "Two-factor authentication", Next: next, Token: tok, Error: err.Error()})
+			return
+		}
+		s.startSession(w, r, u.Name)
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("username")) // a username or an email address
 	s.m.mu.Lock()
-	i := slices.IndexFunc(s.m.users, func(u User) bool { return u.Name == name })
-	hash := dummyHash
+	i := slices.IndexFunc(s.m.users, func(u User) bool { return u.Name == name || u.Email != "" && strings.EqualFold(u.Email, name) })
+	hash, totp := dummyHash, ""
 	if i >= 0 {
-		hash = []byte(s.m.users[i].PasswordHash)
+		name, hash, totp = s.m.users[i].Name, []byte(s.m.users[i].PasswordHash), s.m.users[i].TOTP
 	}
 	s.m.mu.Unlock()
 	if bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) != nil || i < 0 {
 		s.lim.fail(ip)
 		log.Printf("login failed for %q from %s", name, ip)
-		fail(http.StatusUnauthorized, "Wrong username or password.")
+		fail(http.StatusUnauthorized, "Wrong username, email or password.")
+		return
+	}
+	if totp != "" {
+		tok := s.sign("2fa:"+name, string(hash), time.Now().Add(5*time.Minute))
+		s.render(w, r, http.StatusOK, "login2fa", page{Title: "Two-factor authentication", Next: next, Token: tok})
 		return
 	}
 	s.startSession(w, r, name)
@@ -296,7 +332,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lim.fail(ip) // every registration counts against the limit
 	name := r.FormValue("username")
-	admin, err := s.addUser(name, r.FormValue("password"), r.FormValue("password2"), false)
+	admin, err := s.addUser(name, r.FormValue("email"), r.FormValue("password"), r.FormValue("password2"), false)
 	if err != nil {
 		p.Error = err.Error()
 		s.render(w, r, http.StatusBadRequest, "register", p)
@@ -308,9 +344,13 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 }
 
 // addUser validates and stores a new user; the first user ever is always an admin.
-func (s *server) addUser(name, pw, pw2 string, admin bool) (bool, error) {
+func (s *server) addUser(name, addr, pw, pw2 string, admin bool) (bool, error) {
 	if !userRe.MatchString(name) {
 		return false, errors.New("Username must be 2–32 letters, digits, dots, dashes or underscores.")
+	}
+	addr, err := parseEmail(addr)
+	if err != nil {
+		return false, err
 	}
 	if err := checkPassword(pw, pw2); err != nil {
 		return false, err
@@ -323,11 +363,19 @@ func (s *server) addUser(name, pw, pw2 string, admin bool) (bool, error) {
 		if slices.ContainsFunc(s.m.users, func(u User) bool { return strings.EqualFold(u.Name, name) }) {
 			return errors.New("That username is taken.")
 		}
+		if emailTaken(s.m.users, addr, "") {
+			return errors.New("That email address is already used by another account.")
+		}
 		admin = admin || len(s.m.users) == 0
-		s.m.users = append(s.m.users, User{Name: name, PasswordHash: string(hash), Admin: admin})
+		s.m.users = append(s.m.users, User{Name: name, PasswordHash: string(hash), Email: addr, Admin: admin})
 		return nil
 	})
 	return admin, err
+}
+
+// emailTaken says whether another user than except has addr; emails log in, so they must be unique. Call with m.mu held.
+func emailTaken(users []User, addr, except string) bool {
+	return slices.ContainsFunc(users, func(u User) bool { return u.Name != except && strings.EqualFold(u.Email, addr) })
 }
 
 func checkPassword(pw, pw2 string) error {
@@ -350,38 +398,202 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page{Title: "Account", User: u}
 	if r.Method == http.MethodGet {
+		if r.URL.Query().Has("2fa") && u.TOTP == "" {
+			s.totpSetup(&p, newTOTPSecret())
+		}
 		s.render(w, r, http.StatusOK, "account", p)
 		return
 	}
 	ip := s.clientIP(r)
-	err := checkPassword(r.FormValue("new"), r.FormValue("new2"))
-	if err == nil && s.lim.blocked(ip) {
-		err = errors.New("Too many attempts. Try again in a few minutes.")
-	} else if err == nil && bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(r.FormValue("current"))) != nil {
-		s.lim.fail(ip)
-		err = errors.New("Current password is wrong.")
+	if s.lim.blocked(ip) {
+		p.Error = "Too many attempts. Try again in a few minutes."
+		s.render(w, r, http.StatusTooManyRequests, "account", p)
+		return
 	}
-	var hash []byte
-	if err == nil {
-		hash, err = bcrypt.GenerateFromPassword([]byte(r.FormValue("new")), bcryptCost)
+	// Every change needs proof beyond the session cookie: the current password, or an authenticator code.
+	current := func() error {
+		if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(r.FormValue("current"))) != nil {
+			s.lim.fail(ip)
+			return errors.New("Current password is wrong.")
+		}
+		return nil
 	}
-	if err == nil {
-		err = s.m.edit(func() error {
-			for i := range s.m.users {
-				if s.m.users[i].Name == u.Name {
-					s.m.users[i].PasswordHash = string(hash)
+	var err error
+	var done string
+	switch r.FormValue("action") {
+	case "email":
+		addr := strings.TrimSpace(r.FormValue("email"))
+		if err = current(); err == nil {
+			addr, err = parseEmail(addr)
+		}
+		if err == nil {
+			err = s.m.editUser(u.Name, func(x *User) error {
+				if emailTaken(s.m.users, addr, u.Name) {
+					return errors.New("That email address is already used by another account.")
 				}
-			}
-			return nil
-		})
+				x.Email = addr
+				return nil
+			})
+		}
+		if err == nil && u.Email != "" && u.Email != addr { // tell the old address, in case this wasn't them
+			s.notice(u.Email, noticeEmail("Your email address was changed", "Your email address was changed",
+				"The email address on your account "+u.Name+" was changed to "+cmp(addr, "none")+". Password resets now go there."))
+		}
+		done = "email"
+	case "2fa-on":
+		secret := r.FormValue("secret")
+		key, kerr := b32.DecodeString(secret)
+		step := totpMatch(secret, r.FormValue("code"))
+		switch {
+		case u.TOTP != "":
+			err = errors.New("Two-factor authentication is already on.")
+		case kerr != nil || len(key) < 16:
+			err = errors.New("Start again: the setup key is broken.")
+		case step == 0:
+			s.lim.fail(ip)
+			err = errors.New("That code didn't match. Enter the newest code, and check that your phone's clock is set automatically.")
+			s.totpSetup(&p, secret)
+		default:
+			err = s.m.editUser(u.Name, func(x *User) error { x.TOTP, x.TOTPStep = secret, step; return nil })
+			s.notice(u.Email, noticeEmail("Two-factor authentication is on", "Two-factor authentication is on",
+				"Signing in to "+u.Name+" now needs a code from your authenticator app as well as your password."))
+		}
+		done = "2fa-on"
+	case "2fa-off":
+		if err = s.m.useCode(u.Name, r.FormValue("code")); err != nil {
+			s.lim.fail(ip)
+		} else {
+			err = s.m.editUser(u.Name, func(x *User) error { x.TOTP, x.TOTPStep = "", 0; return nil })
+			s.notice(u.Email, noticeEmail("Two-factor authentication is off", "Two-factor authentication was turned off",
+				"Signing in to "+u.Name+" now needs only your password."))
+		}
+		done = "2fa-off"
+	default:
+		if err = checkPassword(r.FormValue("new"), r.FormValue("new2")); err == nil {
+			err = current()
+		}
+		if err == nil {
+			err = s.setPassword(u.Name, r.FormValue("new"), "")
+		}
+		if err == nil {
+			s.startSession(w, r, u.Name) // keep this browser logged in; all others are now out
+		}
+		done = "password"
 	}
 	if err != nil {
 		p.Error = err.Error()
 		s.render(w, r, http.StatusBadRequest, "account", p)
 		return
 	}
-	s.startSession(w, r, u.Name) // keep this browser logged in; all others are now out
-	http.Redirect(w, r, "/account?ok=password", http.StatusSeeOther)
+	http.Redirect(w, r, "/account?ok="+done, http.StatusSeeOther)
+}
+
+func (s *server) totpSetup(p *page, secret string) {
+	s.m.mu.Lock()
+	site := s.m.settings.Title
+	s.m.mu.Unlock()
+	p.TOTPSecret, p.TOTPQR = secret, totpQR(site, p.User.Name, secret)
+}
+
+// setPassword stores a new password, which ends every session of the user. With tag set, only if the
+// password is still the one tag was made from (a reset link works once). Emails the user a notice.
+func (s *server) setPassword(name, pw, tag string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcryptCost)
+	if err != nil {
+		return err
+	}
+	var addr string
+	err = s.m.editUser(name, func(x *User) error {
+		if tag != "" && pwTag(x.PasswordHash) != tag {
+			return errors.New("This reset link was already used.")
+		}
+		x.PasswordHash, addr = string(hash), x.Email
+		return nil
+	})
+	if err == nil {
+		s.notice(addr, noticeEmail("Your password was changed", "Your password was changed",
+			"The password for your account "+name+" was just changed. You've been logged out everywhere else."))
+	}
+	return err
+}
+
+// notice emails a security notice in the background, when the user has an address and email is set up.
+func (s *server) notice(to string, e email) {
+	if to == "" || !s.m.mailReady() {
+		return
+	}
+	go func() {
+		if err := s.m.mail(to, e); err != nil {
+			log.Printf("email to %s: %v", to, err)
+		}
+	}()
+}
+
+// forgot emails a reset link. It answers the same whether or not the account exists.
+func (s *server) forgot(w http.ResponseWriter, r *http.Request) {
+	p := page{Title: "Reset password"}
+	if !s.m.mailReady() {
+		s.render(w, r, http.StatusNotFound, "error", page{Title: "Reset password", Error: "Password reset by email isn't set up here. Ask an administrator to set a new password for you."})
+		return
+	}
+	if r.Method == http.MethodGet {
+		s.render(w, r, http.StatusOK, "forgot", p)
+		return
+	}
+	ip := s.clientIP(r)
+	if s.lim.blocked(ip) {
+		p.Error = "Too many attempts. Try again in a few minutes."
+		s.render(w, r, http.StatusTooManyRequests, "forgot", p)
+		return
+	}
+	s.lim.fail(ip) // every request counts against the limit
+	who := strings.TrimSpace(r.FormValue("who"))
+	s.m.mu.Lock()
+	i := slices.IndexFunc(s.m.users, func(u User) bool {
+		return strings.EqualFold(u.Name, who) || u.Email != "" && strings.EqualFold(u.Email, who)
+	})
+	var u User
+	if i >= 0 && who != "" {
+		u = s.m.users[i]
+	}
+	s.m.mu.Unlock()
+	if u.Email != "" && !s.lim.blocked("reset:"+u.Name) { // at most 5 emails per account per 15 min
+		s.lim.fail("reset:" + u.Name)
+		tok := s.sign("reset:"+u.Name, u.PasswordHash, time.Now().Add(time.Hour))
+		log.Printf("password reset requested for %q from %s", u.Name, ip)
+		s.notice(u.Email, resetEmail(u.Name, "/reset?t="+url.QueryEscape(tok)))
+	}
+	p.Flash = "If that account has an email address, a reset link is on its way. It works for one hour."
+	s.render(w, r, http.StatusOK, "forgot", p)
+}
+
+// reset sets a new password from an emailed link. Two-factor stays on: the next login still asks for a code.
+func (s *server) reset(w http.ResponseWriter, r *http.Request) {
+	tok := r.FormValue("t")
+	u := s.fromToken(tok, "reset:")
+	if u == nil {
+		s.render(w, r, http.StatusBadRequest, "error", page{Title: "Link expired", Error: "This reset link has expired or was already used. Request a new one from the login page."})
+		return
+	}
+	p := page{Title: "Choose a new password", Token: tok, Description: u.Name}
+	if r.Method == http.MethodPost {
+		ip := s.clientIP(r)
+		err := checkPassword(r.FormValue("new"), r.FormValue("new2"))
+		if err == nil && s.lim.blocked(ip) {
+			err = errors.New("Too many attempts. Try again in a few minutes.")
+		}
+		if err == nil {
+			_, tag, _ := s.unsign(tok)
+			err = s.setPassword(u.Name, r.FormValue("new"), tag)
+		}
+		if err == nil {
+			log.Printf("password reset for %q from %s", u.Name, ip)
+			http.Redirect(w, r, "/login?ok=reset", http.StatusSeeOther)
+			return
+		}
+		p.Error = err.Error()
+	}
+	s.render(w, r, http.StatusOK, "reset", p)
 }
 
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, name string) {
@@ -464,26 +676,50 @@ func (s *server) user(r *http.Request) *User {
 	if err != nil {
 		return nil
 	}
-	p, sig, _ := strings.Cut(c.Value, ".")
+	name, tag, ok := s.unsign(c.Value)
+	if !ok {
+		return nil
+	}
+	return s.lookup(name, tag)
+}
+
+// fromToken checks a 2FA or reset token: purpose prefix, signature, expiry and unchanged password.
+// User names can't contain ':', so these tokens never pass as a session.
+func (s *server) fromToken(tok, purpose string) *User {
+	name, tag, ok := s.unsign(tok)
+	if name, found := strings.CutPrefix(name, purpose); ok && found {
+		return s.lookup(name, tag)
+	}
+	return nil
+}
+
+// unsign checks a value made by sign and returns its name and password tag.
+func (s *server) unsign(val string) (name, tag string, ok bool) {
+	p, sig, _ := strings.Cut(val, ".")
 	v, err1 := base64.RawURLEncoding.DecodeString(p)
 	got, err2 := base64.RawURLEncoding.DecodeString(sig)
 	if err1 != nil || err2 != nil {
-		return nil
+		return "", "", false
 	}
 	mac := hmac.New(sha256.New, s.secret)
 	mac.Write(v)
 	if !hmac.Equal(got, mac.Sum(nil)) {
-		return nil
+		return "", "", false
 	}
 	rest, tag, ok1 := cutLast(string(v))
 	name, expS, ok2 := cutLast(rest)
 	if !ok1 || !ok2 {
-		return nil
+		return "", "", false
 	}
 	exp, err := strconv.ParseInt(expS, 10, 64)
 	if err != nil || time.Now().Unix() > exp {
-		return nil
+		return "", "", false
 	}
+	return name, tag, true
+}
+
+// lookup returns a copy of the user if their password is still the one tag was made from.
+func (s *server) lookup(name, tag string) *User {
 	s.m.mu.Lock()
 	defer s.m.mu.Unlock()
 	for _, u := range s.m.users {

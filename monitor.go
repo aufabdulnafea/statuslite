@@ -50,6 +50,8 @@ type Settings struct {
 	Title             string `json:"title"`
 	AllowRegistration bool   `json:"allow_registration"`
 	SessionSecret     string `json:"session_secret"`
+	URL               string `json:"url"` // public address for links in emails
+	SMTP              SMTP   `json:"smtp"`
 }
 
 // db is the data file. shortcut: everything in one JSON file (last 100 results per monitor); move to SQLite for long history.
@@ -139,6 +141,29 @@ func (m *Monitor) edit(f func() error) error {
 		return err
 	}
 	return m.save()
+}
+
+// editUser runs f on the named user under the lock and saves when it succeeds.
+func (m *Monitor) editUser(name string, f func(*User) error) error {
+	return m.edit(func() error {
+		i := slices.IndexFunc(m.users, func(u User) bool { return u.Name == name })
+		if i < 0 {
+			return errors.New("user not found")
+		}
+		return f(&m.users[i])
+	})
+}
+
+// useCode accepts an authenticator code for the user, once: a code seen before is refused.
+func (m *Monitor) useCode(name, code string) error {
+	return m.editUser(name, func(u *User) error {
+		step := totpMatch(u.TOTP, code)
+		if u.TOTP == "" || step == 0 || step <= u.TOTPStep {
+			return errors.New("That code didn't work. Enter the newest 6-digit code from your authenticator app.")
+		}
+		u.TOTPStep = step
+		return nil
+	})
 }
 
 func (m *Monitor) run(ctx context.Context) { every(ctx, time.Second, m.tick) }
@@ -298,7 +323,12 @@ func (m *Monitor) broadcast(ev Event) {
 
 // sendTo sends ev to n and records the outcome on the stored channel, for the admin list. mu must not be held.
 func (m *Monitor) sendTo(n Notifier, ev Event) error {
-	err := send(n, ev)
+	var err error
+	if n.Type == "email" {
+		err = m.mail(n.To, alertEmail(ev))
+	} else {
+		err = send(n, ev)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if i := slices.IndexFunc(m.notifiers, func(x Notifier) bool { return x.ID == n.ID }); i >= 0 {

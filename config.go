@@ -38,7 +38,10 @@ type Config struct {
 type User struct {
 	Name         string `yaml:"name"`
 	PasswordHash string `yaml:"password_hash"`
+	Email        string `yaml:"email"` // for password resets and security notices
 	Admin        bool   `yaml:"-"`
+	TOTP         string `yaml:"-"` // base32 authenticator secret; empty = two-factor off
+	TOTPStep     int64  `yaml:"-"` // last code's time step, so each code works only once
 }
 
 type Dashboard struct {

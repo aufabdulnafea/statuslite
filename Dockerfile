@@ -13,7 +13,7 @@ FROM golang:1.26-alpine AS src
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go ui.html staticcheck.conf ./
+COPY *.go ui.html email.html staticcheck.conf ./
 COPY static ./static
 
 # CI gate: `docker build --target test .` fails on unformatted code, vet/lint findings, failing tests or known vulns.

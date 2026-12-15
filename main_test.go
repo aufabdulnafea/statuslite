@@ -180,7 +180,10 @@ func TestSetupAndRegistration(t *testing.T) {
 		t.Fatal("fresh install should send to setup", w.Code)
 	}
 	reg := func(name string) *httptest.ResponseRecorder {
-		return do(h, "POST", "/register", url.Values{"username": {name}, "password": {"password1"}, "password2": {"password1"}}.Encode(), nil)
+		return do(h, "POST", "/register", url.Values{"username": {name}, "email": {name + "@example.com"}, "password": {"password1"}, "password2": {"password1"}}.Encode(), nil)
+	}
+	if w := do(h, "POST", "/register", "username=boss&password=password1&password2=password1", nil); w.Code != 400 || len(m.users) != 0 {
+		t.Fatal("email must be required", w.Code)
 	}
 	if w := reg("boss"); w.Code != 303 || !m.users[0].Admin {
 		t.Fatal("first user must be admin", w.Code, m.users)

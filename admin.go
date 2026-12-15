@@ -41,10 +41,7 @@ func (s *server) admin(w http.ResponseWriter, r *http.Request) {
 		case "users":
 			done, err = s.postUser(r, u)
 		case "settings":
-			err = s.m.edit(func() error {
-				s.m.settings.Title = cmp(strings.TrimSpace(r.FormValue("title")), "Upbeat")
-				return nil
-			})
+			done, err = s.postSettings(r, u, &p)
 		default:
 			http.NotFound(w, r)
 			return
@@ -162,7 +159,51 @@ func (s *server) fillAdmin(r *http.Request, p *page) {
 	}
 	p.Notifiers = slices.Clone(s.m.notifiers)
 	p.Users = slices.Clone(s.m.users)
-	p.Settings = s.m.settings
+	if p.Settings.Title == "" { // postSettings keeps what was typed when saving failed
+		p.Settings = s.m.settings
+	}
+}
+
+// postSettings saves the site name, its public address and the mail server; "testmail" also sends a test.
+func (s *server) postSettings(r *http.Request, me *User, p *page) (string, error) {
+	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
+	port, _ := strconv.Atoi(f("smtp_port"))
+	c := SMTP{Host: f("smtp_host"), Port: port, User: f("smtp_user"), Pass: r.FormValue("smtp_pass"), From: f("smtp_from")}
+	if c.Host != "" && c.Port == 0 {
+		c.Port = 587
+	}
+	s.m.mu.Lock()
+	st := s.m.settings
+	s.m.mu.Unlock()
+	st.Title, st.URL = cmp(f("title"), "Upbeat"), f("url")
+	if c.Host == "" {
+		c = SMTP{} // no host: email off, saved password forgotten
+	} else if c.Pass == "" {
+		c.Pass = st.SMTP.Pass // the password is never shown again: blank keeps it
+	}
+	st.SMTP = c
+	p.Settings = st
+	addr, err := siteURL(st.URL)
+	if err == nil {
+		err = c.validate()
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := s.m.edit(func() error {
+		s.m.settings.Title, s.m.settings.URL, s.m.settings.SMTP = st.Title, addr, c
+		return nil
+	}); err != nil || r.FormValue("action") != "testmail" {
+		return "saved", err
+	}
+	to := cmp(f("test_to"), me.Email)
+	if to == "" {
+		return "", errors.New("Saved. To send a test, enter an address under \"Send test to\".")
+	}
+	if err := s.m.mail(to, testEmail()); err != nil {
+		return "", fmt.Errorf("Saved, but the test email to %s failed: %v", to, err)
+	}
+	return "mail", nil
 }
 
 func (s *server) postMonitor(r *http.Request, p *page) (string, error) {
@@ -389,7 +430,7 @@ func (s *server) postUser(r *http.Request, me *User) (string, error) {
 			return nil
 		})
 	case "add":
-		_, err := s.addUser(name, r.FormValue("password"), r.FormValue("password"), r.FormValue("admin") != "")
+		_, err := s.addUser(name, r.FormValue("email"), r.FormValue("password"), r.FormValue("password"), r.FormValue("admin") != "")
 		return "saved", err
 	}
 	if name == me.Name {
@@ -409,6 +450,8 @@ func (s *server) postUser(r *http.Request, me *User) (string, error) {
 			s.m.users = slices.Delete(s.m.users, i, i+1)
 		case "admin":
 			s.m.users[i].Admin = !s.m.users[i].Admin
+		case "2fa-off": // for a user who lost their phone
+			s.m.users[i].TOTP, s.m.users[i].TOTPStep = "", 0
 		}
 		return nil
 	})

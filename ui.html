@@ -171,6 +171,7 @@ form:has(#ntype option[value=discord]:checked) :is(.nf-url,.t-discord),
 form:has(#ntype option[value=slack]:checked) :is(.nf-url,.t-slack),
 form:has(#ntype option[value=gotify]:checked) :is(.nf-url,.nf-token,.t-gotify),
 form:has(#ntype option[value=pushover]:checked) :is(.nf-token,.nf-to,.t-pushover),
+form:has(#ntype option[value=email]:checked) :is(.nf-to,.t-email),
 form:has(#ntype option[value=webhook]:checked) :is(.nf-url,.nf-token,.t-webhook){display:grid}
 .section{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:20px}
 .section>.st{font-size:13px;font-weight:650}
@@ -213,6 +214,13 @@ pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;bac
 .auth h1{text-align:center;font-size:24px}
 .auth .lead{text-align:center;margin-bottom:24px}
 .auth form{display:grid;gap:16px}
+.auth .qr{display:block;margin:0 auto;border-radius:12px;background:#fff;padding:10px;border:1px solid var(--line);image-rendering:pixelated}
+.auth pre.key{text-align:center;font-size:14px;letter-spacing:.12em;margin:0}
+input.otp{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.3em;text-align:center}
+.sec{display:grid;gap:16px}.sechead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+form.inline{display:flex;gap:8px;align-items:end}form.inline label{flex:1}form.inline :is(input,button){height:46px}
+.auth.wide{max-width:880px}.acct{columns:2 340px;column-gap:16px}.acct>*{break-inside:avoid;margin-bottom:16px}
+.btn.block{text-align:center;justify-content:center}
 .auth .alt{text-align:center;margin:18px 0 0;font-size:14px;color:var(--muted)}
 .empty{padding:48px 24px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:6px}
@@ -420,11 +428,57 @@ details.adv[open]>summary{color:var(--fg)}
   <form class="card pad" method="post" action="/login">
     {{template "msgs" .}}
     <input type="hidden" name="next" value="{{.Next}}">
-    <label>Username <input name="username" autocomplete="username" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <label>Username or email <input name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required>{{if .MailReady}}<span class="hint"><a href="/forgot">Forgot your password?</a></span>{{end}}</label>
     <button class="block">Log in</button>
   </form>
   {{if .CanRegister}}<p class="alt">No account? <a class="link" href="/register">Create one</a></p>{{end}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "login2fa"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+  <h1>Two-factor authentication</h1>
+  <p class="lead">Open your authenticator app and enter the 6-digit code for this site.</p>
+  <form class="card pad" method="post" action="/login">
+    {{template "msgs" .}}
+    <input type="hidden" name="next" value="{{.Next}}">
+    <input type="hidden" name="token" value="{{.Token}}">
+    <label>Authentication code <input name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="123 456"></label>
+    <button class="block">Verify</button>
+  </form>
+  <p class="alt">Lost your phone? Ask an administrator to turn off two-factor for your account. <a class="link" href="/login">Start over</a></p>
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "forgot"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+  <h1>Forgot your password?</h1>
+  <p class="lead">Enter your username or email. If the account has an email address, we'll send it a link to choose a new password.</p>
+  <form class="card pad" method="post" action="/forgot">
+    {{template "msgs" .}}
+    <label>Username or email <input name="who" autocomplete="username" required autofocus></label>
+    <button class="block">Send reset link</button>
+  </form>
+  <p class="alt">Remembered it? <a class="link" href="/login">Log in</a></p>
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "reset"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <h1>Choose a new password</h1>
+  <p class="lead">For the account <b>{{.Description}}</b>. You'll be logged out everywhere else.</p>
+  <form class="card pad" method="post" action="/reset">
+    {{template "msgs" .}}
+    <input type="hidden" name="t" value="{{.Token}}">
+    <input type="text" name="username" value="{{.Description}}" autocomplete="username" hidden>
+    <label>New password <input name="new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required autofocus><span class="hint">At least 8 characters.</span></label>
+    <label>Repeat new password <input name="new2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+    <button class="block">Set new password</button>
+  </form>
 </div>
 {{template "foot" .}}{{end}}
 
@@ -436,6 +490,7 @@ details.adv[open]>summary{color:var(--fg)}
   <form class="card pad" method="post" action="/register">
     {{template "msgs" .}}
     <label>Username <input name="username" autocomplete="username" required autofocus pattern="[A-Za-z0-9_.\-]{2,32}" title="2–32 letters, digits, dots, dashes or underscores"></label>
+    <label>Email <input name="email" type="email" autocomplete="email" required><span class="hint">For password resets and security notices.</span></label>
     <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">At least 8 characters.</span></label>
     <label>Repeat password <input name="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
     <button class="block">{{if .Setup}}Create admin account{{else}}Create account{{end}}</button>
@@ -445,18 +500,52 @@ details.adv[open]>summary{color:var(--fg)}
 {{template "foot" .}}{{end}}
 
 {{define "account"}}{{template "head" .}}
-<div class="auth">
+<div class="auth{{if not .TOTPSecret}} wide{{end}}">
   <div class="mark"><span class="avatar" style="width:44px;height:44px;font-size:18px;border-radius:12px">{{slice .User.Name 0 1}}</span></div>
   <h1>{{.User.Name}}</h1>
   <p class="lead">{{if .User.Admin}}Administrator{{else}}Viewer{{end}} account</p>
+  {{template "msgs" .}}
+  {{if .TOTPSecret}}
+  <form class="card pad" method="post" action="/account" style="margin-bottom:16px">
+    <input type="hidden" name="action" value="2fa-on">
+    <input type="hidden" name="secret" value="{{.TOTPSecret}}">
+    <div><h3>Set up two-factor authentication</h3><p class="hint" style="margin:0">1. Scan this code with an authenticator app such as 1Password, Google Authenticator, Authy or Bitwarden.</p></div>
+    {{if .TOTPQR}}<img class="qr" src="{{.TOTPQR}}" width="220" height="220" alt="QR code for your authenticator app">{{end}}
+    <p class="hint" style="margin:0">Can't scan? Enter this setup key:</p>
+    <pre class="key">{{.TOTPSecret}}</pre>
+    <label>2. Enter the 6-digit code it shows <input name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="123 456"></label>
+    <button class="block">Turn on two-factor</button>
+    <a class="btn ghost block" href="/account">Cancel</a>
+  </form>
+  {{else}}
+  <div class="acct">
+  <div class="card pad sec">
+    <div class="sechead"><div><h3>Two-factor authentication</h3><p class="hint" style="margin:0">A code from your phone on every login, so a stolen password isn't enough.</p></div>
+      {{if .User.TOTP}}<span class="pill up">On</span>{{else}}<span class="pill">Off</span>{{end}}</div>
+    {{if .User.TOTP}}
+    <form method="post" action="/account" class="inline">
+      <input type="hidden" name="action" value="2fa-off">
+      <label>Current code <input name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="123 456"></label>
+      <button class="ghost">Turn off</button>
+    </form>
+    {{else}}<a class="btn block" href="/account?2fa">Set up two-factor</a>{{end}}
+  </div>
   <form class="card pad" method="post" action="/account">
-    {{template "msgs" .}}
+    <input type="hidden" name="action" value="email">
+    <div><h3>Email</h3><p class="hint" style="margin:0">For password reset links and security notices.{{if not .MailReady}} Email isn't set up on this site yet.{{end}}</p></div>
+    <label>Email address <input name="email" type="email" value="{{.User.Email}}" autocomplete="email" placeholder="you@example.com" required></label>
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <button class="block">Save email</button>
+  </form>
+  <form class="card pad" method="post" action="/account">
     <div><h3>Change password</h3><p class="hint" style="margin:0">You stay logged in on this device.</p></div>
     <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
     <label>New password <input name="new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">At least 8 characters.</span></label>
     <label>Repeat new password <input name="new2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
     <button class="block">Change password</button>
   </form>
+  </div>
+  {{end}}
 </div>
 {{template "foot" .}}{{end}}
 
@@ -623,7 +712,7 @@ details.adv[open]>summary{color:var(--fg)}
   </tr>
   {{end}}
 </table></div>
-{{else}}<div class="card empty"><b>No notification channels</b>Alerts are only written to the log. Add ntfy, Telegram, Discord, Slack, Gotify, Pushover or a webhook.</div>{{end}}
+{{else}}<div class="card empty"><b>No notification channels</b>Alerts are only written to the log. Add email, ntfy, Telegram, Discord, Slack, Gotify, Pushover or a webhook.</div>{{end}}
 {{end}}
 
 {{define "notifform"}}
@@ -645,23 +734,17 @@ details.adv[open]>summary{color:var(--fg)}
 
 {{define "users"}}
 {{$me := .User.Name}}
-<form class="card pad" method="post" action="/admin/users" style="margin-bottom:24px">
-  <input type="hidden" name="action" value="registration">
-  <div class="fields">
-    <label class="check full"><input type="checkbox" name="allow_registration" value="1" {{if .Settings.AllowRegistration}}checked{{end}}> Allow anyone to register a viewer account</label>
-    <p class="hint full" style="margin:-10px 0 0 28px">Sign-up is {{if .Settings.AllowRegistration}}<b>open</b>{{else}}<b>closed</b>{{end}}. Viewers can see private dashboards and error details. Leave this off and add users yourself unless you need open sign-up.</p>
-  </div>
-  <div class="formfoot"><button>Save</button></div>
-</form>
 <div class="card scroll" style="margin-bottom:24px"><table>
-  <tr><th>User</th><th>Role</th><th class="r">Actions</th></tr>
+  <tr><th>User</th><th>Role</th><th>Two-factor</th><th class="r">Actions</th></tr>
   {{range .Users}}
   <tr>
-    <td><span class="nm"><span class="avatar" aria-hidden="true">{{slice .Name 0 1}}</span>{{.Name}}{{if eq .Name $me}} <span class="meta" style="font-weight:400">(you)</span>{{end}}</span></td>
+    <td><span class="nm"><span class="avatar" aria-hidden="true">{{slice .Name 0 1}}</span>{{.Name}}{{if eq .Name $me}} <span class="meta" style="font-weight:400">(you)</span>{{end}}</span>{{if .Email}}<span class="meta" style="display:block;margin-left:38px">{{.Email}}</span>{{end}}</td>
     <td>{{if .Admin}}<span class="pill up">admin</span>{{else}}<span class="pill">viewer</span>{{end}}</td>
+    <td>{{if .TOTP}}<span class="pill up">on</span>{{else}}<span class="pill">off</span>{{end}}</td>
     <td class="r">{{if ne .Name $me}}<form method="post" class="actions" style="justify-content:flex-end">
       <input type="hidden" name="name" value="{{.Name}}">
       <button class="ghost sm" name="action" value="admin">{{if .Admin}}Make viewer{{else}}Make admin{{end}}</button>
+      {{if .TOTP}}<button class="ghost sm" name="action" value="2fa-off" title="For a user who lost their phone">Reset 2FA</button>{{end}}
       {{template "delete"}}
     </form>{{end}}</td>
   </tr>
@@ -673,18 +756,39 @@ details.adv[open]>summary{color:var(--fg)}
   <div class="fields">
     <label>Username <input name="name" required pattern="[A-Za-z0-9_.\-]{2,32}" autocomplete="off"></label>
     <label>Password <input name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"><span class="hint">At least 8 characters; share it safely</span></label>
+    <label>Email <input name="email" type="email" autocomplete="off" required><span class="hint">For password resets</span></label>
     <label class="check full"><input type="checkbox" name="admin" value="1"> Administrator</label>
   </div>
   <div class="formfoot"><button>Add user</button></div>
+</form>
+<form class="card pad" method="post" action="/admin/users" style="margin-top:24px">
+  <input type="hidden" name="action" value="registration">
+  <div class="fields">
+    <label class="check full"><input type="checkbox" name="allow_registration" value="1" {{if .Settings.AllowRegistration}}checked{{end}}> Allow anyone to register a viewer account</label>
+    <p class="hint full" style="margin:-10px 0 0 28px">Sign-up is {{if .Settings.AllowRegistration}}<b>open</b>{{else}}<b>closed</b>{{end}}. Viewers can see private dashboards and error details. Leave this off and add users yourself unless you need open sign-up.</p>
+  </div>
+  <div class="formfoot"><button>Save</button></div>
 </form>
 {{end}}
 
 {{define "settings"}}
 <form class="card pad" method="post" action="/admin/settings">
   <div class="fields">
-    <label class="full">Site name <input name="title" value="{{.Settings.Title}}"><span class="hint">Shown in the header and browser tab</span></label>
+    <label>Site name <input name="title" value="{{.Settings.Title}}"><span class="hint">Shown in the header, browser tab and emails</span></label>
+    <label>Site address <input name="url" type="url" value="{{.Settings.URL}}" placeholder="https://status.example.com"><span class="hint">Public URL used for links in emails</span></label>
     <p class="hint full" style="margin:-6px 0 0">Who may sign up is set under <a href="/admin/users">Users</a>.</p>
   </div>
-  <div class="formfoot"><button>Save settings</button></div>
+  <div class="sechead" style="margin:28px 0 18px;padding-top:24px;border-top:1px solid var(--line)"><div><h3>Email (SMTP)</h3>
+    <p class="hint" style="margin:0">Sends password reset links, security notices and alerts to <a href="/admin/notifications">Email channels</a>. Works with any provider: Gmail, Fastmail, Postmark, SES, Mailgun, your own server.</p></div>
+    {{if .Settings.SMTP.Host}}<span class="pill up">On</span>{{else}}<span class="pill">Off</span>{{end}}</div>
+  <div class="fields">
+    <label>SMTP server <input name="smtp_host" value="{{.Settings.SMTP.Host}}" placeholder="smtp.example.com" autocomplete="off"><span class="hint">Leave empty to turn email off</span></label>
+    <label>Port <input name="smtp_port" type="number" min="1" max="65535" value="{{with .Settings.SMTP.Port}}{{.}}{{else}}587{{end}}"><span class="hint">587 for STARTTLS, 465 for TLS</span></label>
+    <label>Username <input name="smtp_user" value="{{.Settings.SMTP.User}}" autocomplete="off"></label>
+    <label>Password <input name="smtp_pass" type="password" autocomplete="new-password" placeholder="{{if .Settings.SMTP.Pass}}•••••••• (saved, leave blank to keep){{end}}"><span class="hint">An app password, if your provider has them</span></label>
+    <label>Sender <input name="smtp_from" value="{{.Settings.SMTP.From}}" placeholder="Upbeat &lt;alerts@example.com&gt;"><span class="hint">The From address; your provider must allow it</span></label>
+    <label>Send test to <input name="test_to" type="email" value="{{.User.Email}}" placeholder="you@example.com"><span class="hint">Used by "Save &amp; send test email"</span></label>
+  </div>
+  <div class="formfoot"><button>Save settings</button><button class="ghost" name="action" value="testmail">Save &amp; send test email</button></div>
 </form>
 {{end}}

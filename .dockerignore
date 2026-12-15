@@ -3,6 +3,7 @@
 !go.sum
 !*.go
 !ui.html
+!email.html
 !static
 !staticcheck.conf
 !package.json

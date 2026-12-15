@@ -34,9 +34,10 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 | | |
 |---|---|
 | **Checks** | HTTP(S): expected status, max response time, body must contain. TCP: port open. Push: heartbeat with a token. |
-| **Alerts** | ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes. Each channel shows whether its last alert or test was delivered. |
+| **Alerts** | Email · ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes. Each channel shows whether its last alert or test was delivered. |
 | **Dashboards** | Public or private, filtered by group, auto-refresh (10 s to 5 min, or off), 60-check history bars, response-time sparklines, uptime %. |
-| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. |
+| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. Log in with username or email. Two-factor login with any authenticator app (admins can reset it for a user who lost their phone). |
+| **Email** | Add any SMTP server under **Manage → Settings** to send password-reset links, security notices (password, email or 2FA changed) and alerts to Email channels. |
 | **UI** | Light and dark mode, mobile layout, keyboard friendly. Forms open in dialogs, so you never lose your place. |
 | **Storage** | One JSON file with the last 100 results per monitor. Written atomically on every change, every minute and on shutdown. |
 

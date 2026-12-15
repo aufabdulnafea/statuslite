@@ -28,6 +28,7 @@ var notifTypes = []notifType{
 	{"slack", "Slack / Mattermost", "URL: incoming webhook URL."},
 	{"gotify", "Gotify", "URL: server URL like https://gotify.example.com. Token: application token."},
 	{"pushover", "Pushover", "Token: application API token. Recipient: user or group key."},
+	{"email", "Email", "Recipient: email address. Sent through the mail server set under Settings."},
 	{"webhook", "Webhook (JSON)", `URL: receives POST {"group","name","status","error","message"}. Token: sent as Bearer, optional.`},
 }
 
@@ -45,6 +46,11 @@ func (n *Notifier) validate() error {
 		need = "ut"
 	case "telegram", "pushover":
 		need = "tr"
+	case "email":
+		need = "r"
+		if _, err := parseEmail(n.To); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("unknown channel type %q", n.Type)
 	}
