@@ -189,7 +189,7 @@ func TestSetupAndRegistration(t *testing.T) {
 		t.Fatal("registration must be closed by default", w.Code)
 	}
 	admin := loginAs(t, h, "boss", "password1")
-	if w := do(h, "POST", "/admin/settings", "title=Acme&allow_registration=1", admin); w.Code != 303 || !m.settings.AllowRegistration {
+	if w := do(h, "POST", "/admin/users", "action=registration&allow_registration=1", admin); w.Code != 303 || !m.settings.AllowRegistration {
 		t.Fatal("open registration", w.Code)
 	}
 	if w := reg("bob"); w.Code != 303 || m.users[1].Admin {
@@ -493,5 +493,31 @@ func TestViewersDontSeeErrors(t *testing.T) {
 		if got := strings.Contains(body, "10.0.0.5") || strings.Contains(body, "example.invalid"); got != c.see {
 			t.Errorf("%s sees error/target = %v, want %v", c.user, got, c.see)
 		}
+	}
+}
+
+// The notifications list shows whether each channel's last alert or test got through.
+func TestNotifierStatus(t *testing.T) {
+	m, h, _ := testServer(t)
+	code := 200
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+	defer ts.Close()
+	adm := loginAs(t, h, "admin", "hunter22")
+	m.notifiers = []Notifier{{ID: "n1", Name: "hook", Type: "webhook", URL: ts.URL}}
+	if w := do(h, "GET", "/admin/notifications", "", adm); !strings.Contains(w.Body.String(), "not used yet") {
+		t.Fatal("unused channel status missing")
+	}
+	code = 500
+	do(h, "POST", "/admin/notifications", "id=n1&action=test", adm)
+	if n := m.notifiers[0]; n.LastSent.IsZero() || n.LastError != "HTTP status 500" {
+		t.Fatal("failed send not recorded", n)
+	}
+	if w := do(h, "GET", "/admin/notifications", "", adm); !strings.Contains(w.Body.String(), "failed just now") {
+		t.Fatal("failed status not shown")
+	}
+	code = 200
+	m.sendTo(m.notifiers[0], Event{Group: "g", Name: "n", Down: true})
+	if w := do(h, "GET", "/admin/notifications", "", adm); m.notifiers[0].LastError != "" || !strings.Contains(w.Body.String(), "delivered just now") {
+		t.Fatal("delivery not recorded", m.notifiers[0])
 	}
 }

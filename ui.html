@@ -9,7 +9,7 @@
 <script src="/static/app.js" defer></script>
 <script src="/static/alpine.min.js" defer></script>
 <title>{{.Title}} · {{.Site}}</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiM0ZjQ2ZTUiLz48cGF0aCBkPSJNMTIgMzRoMTBsNS0xMiAxMCAyMiA1LTEwaDEwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+">
 <style>
 :root{color-scheme:light dark;--bg:#f6f7f9;--fg:#16181d;--muted:#667085;--card:#fff;--line:#e4e7ec;--soft:#f0f2f5;--hover:#eaedf1;
 --accent:#4f46e5;--accent-h:#4338ca;--accent-fg:#fff;--accent-bg:#eef0ff;
@@ -30,7 +30,7 @@ a.link,.lead a,.meta a,.hint a{color:var(--accent);text-decoration:none;font-wei
 header.top{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:saturate(1.4) blur(10px)}
 header.top .wrap{display:flex;align-items:center;gap:12px;height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;text-decoration:none;margin-right:auto;letter-spacing:-.01em}
-.brand i{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}
+.brand .logo{width:28px;height:28px;flex:none;color:var(--accent)}
 nav.main{display:flex;align-items:center;gap:6px;font-size:14px}
 nav.main .nl{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:500}
 nav.main .nl:hover{background:var(--soft);color:var(--fg)}
@@ -217,6 +217,7 @@ pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;bac
 .empty{padding:48px 24px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:6px}
 .empty .ico{width:28px;height:28px;margin-bottom:10px;color:var(--unk)}
+.nerr{display:block;max-width:280px;margin-top:4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 footer{padding:24px 0 32px;color:var(--muted);font-size:12.5px;text-align:center}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;margin:0;box-shadow:var(--pop);background:var(--card);animation:toast 4.5s ease forwards}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,10px)}8%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;visibility:hidden}}
@@ -257,7 +258,7 @@ details.adv[open]>summary{color:var(--fg)}
 <body hx-boost="true">
 {{if .Refresh}}<div class="progress" aria-hidden="true"><span style="animation-duration:{{.Refresh}}s"></span></div>{{end}}
 <header class="top"><div class="wrap">
-  <a class="brand" href="/"><i></i>{{.Site}}</a>
+  <a class="brand" href="/"><svg viewBox="0 0 64 64" class="logo" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M12 34h10l5-12 10 22 5-10h10" fill="none" stroke="var(--accent-fg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Site}}</a>
   <nav class="main" aria-label="Main">
     {{if .User}}
       <a class="nl" href="/" {{if or (eq .Path "/") (prefix .Path "/d/")}}aria-current="page"{{end}}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="lbl">Dashboards</span></a>
@@ -283,7 +284,7 @@ details.adv[open]>summary{color:var(--fg)}
 
 {{define "foot"}}</div></main>
 <dialog class="modal" id="modal" aria-label="Edit"><div id="modal-body" hx-target="this" hx-select="#form" hx-swap="innerHTML ignoreTitle:true" hx-push-url="false"></div></dialog>
-<footer>Powered by statuslite</footer>
+<footer>Powered by <b>Upbeat</b></footer>
 </body></html>{{end}}
 
 {{define "msgs"}}{{if .Error}}<p class="msg error" role="alert"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>{{.Error}}</p>{{end}}{{if .Flash}}<p class="msg ok toast" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>{{.Flash}}</p>{{end}}{{end}}
@@ -602,14 +603,17 @@ details.adv[open]>summary{color:var(--fg)}
 {{end}}
 
 {{define "notiflist"}}
-<div class="bar-end"><span class="meta">Alerts from monitors with alerts on go to every enabled channel.</span><a class="btn" href="/admin/notifications?new" data-modal>+ Add channel</a></div>
+<div class="bar-end"><span class="meta">Alerts from monitors with alerts on go to every enabled channel. Status shows the last alert or test.</span><a class="btn" href="/admin/notifications?new" data-modal>+ Add channel</a></div>
 {{if .Notifiers}}
 <div class="card scroll"><table>
   {{range .Notifiers}}
   <tr>
     <td><a class="title" href="/admin/notifications?id={{.ID}}" data-modal>{{.Name}}</a></td>
     <td><span class="tag">{{.Type}}</span></td>
-    <td>{{if .Disabled}}<span class="pill">disabled</span>{{else}}<span class="pill up">enabled</span>{{end}}</td>
+    <td>{{if .Disabled}}<span class="pill">disabled</span>
+      {{else if .LastError}}<span class="pill down">failed {{ago .LastSent}}</span><span class="meta nerr" title="{{.LastError}}">{{.LastError}}</span>
+      {{else if not .LastSent.IsZero}}<span class="pill up">delivered {{ago .LastSent}}</span>
+      {{else}}<span class="pill">enabled · not used yet</span>{{end}}</td>
     <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
       <input type="hidden" name="id" value="{{.ID}}">
       <button class="ghost sm" name="action" value="test">Send test</button>
@@ -641,6 +645,14 @@ details.adv[open]>summary{color:var(--fg)}
 
 {{define "users"}}
 {{$me := .User.Name}}
+<form class="card pad" method="post" action="/admin/users" style="margin-bottom:24px">
+  <input type="hidden" name="action" value="registration">
+  <div class="fields">
+    <label class="check full"><input type="checkbox" name="allow_registration" value="1" {{if .Settings.AllowRegistration}}checked{{end}}> Allow anyone to register a viewer account</label>
+    <p class="hint full" style="margin:-10px 0 0 28px">Sign-up is {{if .Settings.AllowRegistration}}<b>open</b>{{else}}<b>closed</b>{{end}}. Viewers can see private dashboards and error details. Leave this off and add users yourself unless you need open sign-up.</p>
+  </div>
+  <div class="formfoot"><button>Save</button></div>
+</form>
 <div class="card scroll" style="margin-bottom:24px"><table>
   <tr><th>User</th><th>Role</th><th class="r">Actions</th></tr>
   {{range .Users}}
@@ -671,8 +683,7 @@ details.adv[open]>summary{color:var(--fg)}
 <form class="card pad" method="post" action="/admin/settings">
   <div class="fields">
     <label class="full">Site name <input name="title" value="{{.Settings.Title}}"><span class="hint">Shown in the header and browser tab</span></label>
-    <label class="check full"><input type="checkbox" name="allow_registration" value="1" {{if .Settings.AllowRegistration}}checked{{end}}> Allow anyone to register a viewer account</label>
-    <p class="hint full" style="margin:-10px 0 0 28px">Viewers can see private dashboards and error details. Leave this off and add users yourself unless you need open sign-up.</p>
+    <p class="hint full" style="margin:-6px 0 0">Who may sign up is set under <a href="/admin/users">Users</a>.</p>
   </div>
   <div class="formfoot"><button>Save settings</button></div>
 </form>

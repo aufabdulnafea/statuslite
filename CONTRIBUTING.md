@@ -5,7 +5,7 @@ Thanks for helping! Bug reports, fixes and small focused features are welcome.
 ## Before you start
 
 - **Bugs**: open an issue with steps to reproduce. Small fixes can go straight to a pull request.
-- **Features**: open an issue first. statuslite tries to stay small, so the question is often whether a feature belongs here at all. Asking first saves you wasted work.
+- **Features**: open an issue first. Upbeat tries to stay small, so the question is often whether a feature belongs here at all. Asking first saves you wasted work.
 - **Security issues**: don't open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Development
@@ -13,7 +13,7 @@ Thanks for helping! Bug reports, fixes and small focused features are welcome.
 You need Go 1.26+ (or only Docker).
 
 ```sh
-go run . -config config/config.yaml   # http://localhost:8080
+go run . -config /dev/null             # http://localhost:8080, data in ./state.json
 go test -race ./...
 docker build --target test .          # what CI runs: gofmt, vet, staticcheck, govulncheck, tests
 ```

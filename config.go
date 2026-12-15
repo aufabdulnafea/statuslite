@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -211,6 +212,18 @@ func key(group, name string) string {
 }
 
 // fmtDur prints 1m instead of 1m0s.
+// ago is a short age like "just now", "5m ago" or "3d ago".
+func ago(t time.Time) string {
+	switch d := time.Since(t); {
+	case d < time.Minute:
+		return "just now"
+	case d < 48*time.Hour:
+		return fmtDur(d.Truncate(time.Minute)) + " ago"
+	default:
+		return strconv.Itoa(int(d.Hours()/24)) + "d ago"
+	}
+}
+
 func fmtDur(d time.Duration) string {
 	if d == 0 {
 		return ""

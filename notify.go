@@ -15,6 +15,8 @@ import (
 type Notifier struct {
 	ID, Name, Type, URL, Token, To string
 	Disabled                       bool
+	LastSent                       time.Time // last alert or test; zero when never used
+	LastError                      string    // why LastSent failed; empty when it was delivered
 }
 
 type notifType struct{ Type, Label, Help string }
@@ -68,7 +70,7 @@ type Event struct {
 func (e Event) Title() string {
 	switch {
 	case e.Test:
-		return "statuslite test"
+		return "Upbeat test"
 	case e.Down:
 		return e.Group + "/" + e.Name + " is DOWN"
 	}
@@ -78,7 +80,7 @@ func (e Event) Title() string {
 func (e Event) Text() string {
 	switch {
 	case e.Test:
-		return "✅ Test notification from statuslite. This channel works."
+		return "✅ Test notification from Upbeat. This channel works."
 	case e.Down:
 		return "🔴 " + e.Title() + ": " + e.Error
 	}

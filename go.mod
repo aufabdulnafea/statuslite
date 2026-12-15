@@ -1,4 +1,4 @@
-module statuslite
+module upbeat
 
 go 1.26.0
 

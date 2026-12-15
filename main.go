@@ -15,13 +15,20 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// version is set at build time with -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 func main() {
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	cfgPath := flag.String("config", "config.yaml", "path to config file")
 	hashPw := flag.Bool("hash-password", false, "read a password from stdin, print its bcrypt hash and exit")
 	health := flag.String("healthcheck", "", "GET this URL and exit 0 on HTTP 200 (container healthcheck)")
 	flag.Parse()
 
 	switch {
+	case *showVersion:
+		fmt.Println("upbeat", version)
+		return
 	case *hashPw:
 		sc := bufio.NewScanner(os.Stdin)
 		if !sc.Scan() || len(sc.Bytes()) < 8 {
@@ -66,7 +73,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	log.Printf("listening on %s", cfg.Listen)
+	log.Printf("upbeat %s listening on %s", version, cfg.Listen)
 	select {
 	case err := <-errc:
 		log.Fatal(err)

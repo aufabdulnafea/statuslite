@@ -2,25 +2,25 @@
 
 <img src="docs/logo.svg" width="72" height="72" alt="">
 
-# statuslite
+# Upbeat
 
-**Self-hosted uptime monitoring and status pages in one small Go binary.**
+**Uptime monitoring, heartbeats and status pages in one small Go binary.**
 
 HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to ntfy, Telegram, Discord, Slack, Gotify, Pushover or any webhook
 
-[![CI](https://github.com/OWNER/statuslite/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/statuslite/actions/workflows/ci.yml)
+[![CI](https://github.com/aufabdulnafea/upbeat/actions/workflows/ci.yml/badge.svg)](https://github.com/aufabdulnafea/upbeat/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Go](https://img.shields.io/github/go-mod/go-version/OWNER/statuslite)](go.mod)
-[![Image](https://img.shields.io/badge/ghcr.io-statuslite-blue?logo=docker&logoColor=white)](https://github.com/OWNER/statuslite/pkgs/container/statuslite)
+[![Go](https://img.shields.io/github/go-mod/go-version/aufabdulnafea/upbeat)](go.mod)
+[![Image](https://img.shields.io/badge/ghcr.io-upbeat-blue?logo=docker&logoColor=white)](https://github.com/aufabdulnafea/upbeat/pkgs/container/upbeat)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img src="docs/screenshots/dashboard.png" alt="statuslite dashboard with infrastructure and job monitors, one of them down" width="900">
+  <img src="docs/screenshots/dashboard.png" alt="Upbeat dashboard with infrastructure and job monitors, one of them down" width="900">
 </picture>
 
 </div>
 
-## Why statuslite?
+## Why Upbeat?
 
 - **Tiny and boring to run.** One static binary in a ~12 MB distroless image. No database server, no Node, no CDN. Uses about 20 MB of RAM.
 - **Set up in the browser.** The first account you create is the admin. Monitors, dashboards, alert channels and users are all managed in the web UI. No YAML needed.
@@ -34,9 +34,9 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 | | |
 |---|---|
 | **Checks** | HTTP(S): expected status, max response time, body must contain. TCP: port open. Push: heartbeat with a token. |
-| **Alerts** | ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes. |
+| **Alerts** | ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes. Each channel shows whether its last alert or test was delivered. |
 | **Dashboards** | Public or private, filtered by group, auto-refresh (10 s to 5 min, or off), 60-check history bars, response-time sparklines, uptime %. |
-| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it. |
+| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. |
 | **UI** | Light and dark mode, mobile layout, keyboard friendly. Forms open in dialogs, so you never lose your place. |
 | **Storage** | One JSON file with the last 100 results per monitor. Written atomically on every change, every minute and on shutdown. |
 
@@ -49,7 +49,7 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
   </tr>
   <tr>
     <td><img src="docs/screenshots/push-monitor.png" alt="Push monitor with a ready-to-copy curl command"><br><sub><b>Push monitors for cron jobs.</b> Copy the curl line into your job.</sub></td>
-    <td><img src="docs/screenshots/notifications.png" alt="Notification channels list"><br><sub><b>Alert channels.</b> "Send test" checks a channel in one click.</sub></td>
+    <td><img src="docs/screenshots/notifications.png" alt="Notification channels list"><br><sub><b>Alert channels.</b> See which channels delivered or failed, and "Send test" in one click.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/index.png" alt="Dashboard overview"><br><sub><b>All dashboards at a glance.</b></sub></td>
@@ -62,20 +62,20 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 You need a server with Docker, a domain whose DNS points at it, and ports 80 and 443 open. [Caddy](https://caddyserver.com) is included and gets the TLS certificate.
 
 ```sh
-git clone https://github.com/OWNER/statuslite.git && cd statuslite
+git clone https://github.com/aufabdulnafea/upbeat.git && cd upbeat
 cp .env.example .env          # set DOMAIN; everything else is optional
-docker compose up -d --build  # or set IMAGE=ghcr.io/OWNER/statuslite:latest and `docker compose pull`
+docker compose up -d --build  # or set IMAGE=ghcr.io/aufabdulnafea/upbeat:latest and `docker compose pull`
 ```
 
-Open `https://DOMAIN` and create your account: the first one becomes the **admin**. Then click **Add monitor**.
+Upbeat starts empty: no monitors, dashboards or alert channels. Open `https://DOMAIN` and create your account: the first one becomes the **admin**. Then click **Add monitor**.
 
 <details>
 <summary><b>Without Caddy</b> (behind your own proxy, or for a quick try)</summary>
 
 ```sh
-docker run -d --name statuslite -p 8080:8080 \
-  -v "$PWD/config:/config:ro" -v statuslite-data:/data \
-  ghcr.io/OWNER/statuslite:latest
+docker run -d --name upbeat -p 8080:8080 \
+  -v "$PWD/config:/config:ro" -v upbeat-data:/data \
+  ghcr.io/aufabdulnafea/upbeat:latest
 ```
 
 If no proxy is in front, set `trust_proxy: false` in `config/config.yaml`. Otherwise clients could fake their IP address to get around the login rate limit.
@@ -85,7 +85,7 @@ If no proxy is in front, set `trust_proxy: false` in `config/config.yaml`. Other
 <summary><b>From source</b></summary>
 
 ```sh
-go run . -config config/config.yaml   # Go 1.26+
+go run . -config /dev/null   # Go 1.26+; defaults: :8080, ./state.json
 ```
 </details>
 
@@ -98,10 +98,10 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
   "https://status.example.com/api/v1/endpoints/jobs_nightly-backup/external?success=true&duration=12s"
 ```
 
-On failure, send `success=false&error=what-went-wrong`. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you:
+On failure, send `success=false&error=what-went-wrong`. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you. Give it the monitor's `<group>_<name>` key, and set that monitor's push token to `CRON_PUSH_TOKEN` from `.env`:
 
 ```cron
-0 3 * * *  /opt/statuslite/cron-push.sh /usr/local/bin/backup.sh
+0 3 * * *  /opt/upbeat/cron-push.sh jobs_nightly-backup /usr/local/bin/backup.sh
 ```
 
 ## Configuration
@@ -115,9 +115,9 @@ On failure, send `success=false&error=what-went-wrong`. If no report arrives wit
 | `trust_proxy` | `false` | Read the client IP and scheme from `X-Forwarded-*`. Turn it on **only** behind a reverse proxy. |
 | `session_secret` | generated | At least 32 characters. When empty, one is generated and stored in the data file. |
 
-On the **first start only**, `telegram`, `users`, `dashboards`, `endpoints` and `external_endpoints` in the config are imported as seed data. See the commented [example config](config/config.yaml). `${VAR}` is replaced from the environment.
+On the **first start only**, `telegram`, `users`, `dashboards`, `endpoints` and `external_endpoints` in the config are imported as seed data. The shipped [config](config/config.yaml) has examples of each, commented out, so a fresh install starts empty. `${VAR}` is replaced from the environment.
 
-Users seeded this way are admins. Put each one's bcrypt hash in `password_hash`: `statuslite -hash-password` reads a password from stdin and prints the hash.
+Users seeded this way are admins. Put each one's bcrypt hash in `password_hash`: `upbeat -hash-password` reads a password from stdin and prints the hash.
 
 Command-line flags: `-config <path>` (default `config.yaml`), `-hash-password`, and `-healthcheck <url>`, which exits 0 when the URL returns HTTP 200 (used by the container healthcheck).
 
@@ -147,12 +147,38 @@ The UI is a single [`ui.html`](ui.html) template with vendored [htmx](https://ht
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) does everything with Docker:
 
 1. **test**: builds the Dockerfile's `test` stage on every push and pull request.
-2. **image**: builds linux/amd64 and arm64 and pushes `ghcr.io/OWNER/statuslite:{sha-…, latest, x.y.z}` with an SBOM and provenance. Pull requests build but don't push.
+2. **image**: builds linux/amd64 and arm64 and pushes `ghcr.io/aufabdulnafea/upbeat:{sha-…, latest, x.y.z}` with an SBOM and provenance. Pull requests build but don't push.
 3. **deploy** (optional): on `main`, when the repository variable `DEPLOY_HOST` is set, it SSHes in and runs `docker compose pull && up -d --wait` with the new image.
 
-To enable deploys, put this folder (with your `.env`) in `/opt/statuslite` on the server and run `docker login ghcr.io` there, or make the package public. Then add the variable `DEPLOY_HOST` (plus `DEPLOY_USER` and `DEPLOY_DIR` if they differ from the defaults) and the secrets `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (from `ssh-keyscan <host>`). Add required reviewers to the `production` environment to approve each deploy.
+To enable deploys, put this folder (with your `.env`) in `/opt/upbeat` on the server and run `docker login ghcr.io` there, or make the package public. Then add the variable `DEPLOY_HOST` (plus `DEPLOY_USER` and `DEPLOY_DIR` if they differ from the defaults) and the secrets `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (from `ssh-keyscan <host>`). Add required reviewers to the `production` environment to approve each deploy.
 
-Releases: push a tag like `v1.2.0` to publish `ghcr.io/OWNER/statuslite:1.2.0`.
+4. **release**: on a version tag, builds `upbeat` for Linux, macOS, Windows (amd64 and arm64) and FreeBSD, writes `SHA256SUMS` and signed build provenance, and publishes a [GitHub Release](https://github.com/aufabdulnafea/upbeat/releases) with notes grouped by pull request label ([`.github/release.yml`](.github/release.yml)).
+
+To release, tag `main` and push the tag:
+
+```sh
+git tag -a v1.2.0 -m "v1.2.0" && git push origin v1.2.0
+```
+
+That publishes `ghcr.io/aufabdulnafea/upbeat:1.2.0` and the release. A tag with a suffix, like `v1.3.0-rc.1`, becomes a pre-release. `upbeat -version` prints the version.
+
+### Upgrading from statuslite
+
+The project, image, binary and Compose project were renamed from `statuslite` to `upbeat`. Docker names volumes after the Compose project, so move your data **before** the first deploy of the new name. Otherwise the app starts empty and the first visitor can create the admin account.
+
+```sh
+cd /opt/statuslite && docker compose down
+for v in data caddy-data caddy-config; do
+  docker volume create "upbeat_$v"
+  docker run --rm -v "statuslite_$v:/from:ro" -v "upbeat_$v:/to" alpine cp -a /from/. /to/
+done
+sudo mv /opt/statuslite /opt/upbeat && cd /opt/upbeat
+sed -i 's|/statuslite:|/upbeat:|' .env   # if .env pins IMAGE
+docker login ghcr.io                     # the new ghcr.io/…/upbeat package starts private
+docker compose up -d --wait
+```
+
+Pull the new `compose.yaml` into the folder first if you don't deploy with git. Check the site, then remove the old volumes with `docker volume rm statuslite_data statuslite_caddy-data statuslite_caddy-config`. If you set `DEPLOY_DIR`, update it.
 
 ## License
 

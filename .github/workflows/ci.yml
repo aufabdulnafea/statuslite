@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/statuslite
+  IMAGE: ghcr.io/${{ github.repository_owner }}/upbeat
 
 jobs:
   test:
@@ -65,6 +65,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || steps.meta.outputs.version }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -72,6 +73,49 @@ jobs:
           sbom: true
           cache-from: type=gha,scope=image
           cache-to: type=gha,mode=max,scope=image
+
+  # On a version tag (v1.2.3, or v1.2.3-rc.1 for a pre-release): binaries for every platform, SHA256SUMS,
+  # signed build provenance, and a GitHub Release with notes generated from the merged pull requests.
+  release:
+    needs: image # only after the tests pass and the image for this tag is pushed
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      id-token: write # provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - name: Build binaries
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p build dist
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64; do
+            os=${p%/*} arch=${p#*/} name="upbeat_${TAG#v}_${os}_${arch}" ext=
+            [ "$os" = windows ] && ext=.exe
+            mkdir -p "build/$name"
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$TAG" -o "build/$name/upbeat$ext" .
+            cp LICENSE README.md config/config.yaml cron-push.sh "build/$name/"
+            if [ "$os" = windows ]; then (cd build && zip -qr "../dist/$name.zip" "$name"); else tar -C build -czf "dist/$name.tar.gz" "$name"; fi
+          done
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: "dist/*" }
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=; case "$TAG" in *-*) pre=--prerelease;; esac
+          notes=$(printf '%s\n' \
+            "**Docker:** \`docker pull $IMAGE:${TAG#v}\`" "" \
+            "**Binaries:** download the archive for your platform below. Check it with \`sha256sum -c SHA256SUMS --ignore-missing\` or \`gh attestation verify <file> -R $GH_REPO\`." "")
+          gh release create "$TAG" dist/* --verify-tag --title "Upbeat $TAG" --generate-notes --notes "$notes" $pre
 
   # Runs only on main when the DEPLOY_HOST variable is set. Protect the "production" environment
   # (Settings → Environments) to require an approval before every deploy.
@@ -88,7 +132,7 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           HOST: ${{ vars.DEPLOY_HOST }}
           USER: ${{ vars.DEPLOY_USER || 'deploy' }}
-          DIR: ${{ vars.DEPLOY_DIR || '/opt/statuslite' }}
+          DIR: ${{ vars.DEPLOY_DIR || '/opt/upbeat' }}
           TAG: ${{ needs.image.outputs.tag }}
         run: |
           install -m 700 -d ~/.ssh

@@ -1,6 +1,8 @@
+name: upbeat # fixed project name, so volumes are upbeat_data etc. whatever the folder is called
+
 services:
   app:
-    image: ${IMAGE:-statuslite:local} # CI deploys ghcr.io/<owner>/statuslite:sha-…; `--build` builds locally
+    image: ${IMAGE:-upbeat:local} # CI deploys ghcr.io/<owner>/upbeat:sha-…; `--build` builds locally
     build: .
     restart: unless-stopped
     env_file: .env
@@ -13,7 +15,7 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
     healthcheck:
-      test: ["CMD", "/statuslite", "-healthcheck", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/upbeat", "-healthcheck", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3

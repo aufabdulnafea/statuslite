@@ -16,12 +16,13 @@ RUN go vet ./... \
  && CGO_ENABLED=1 go test -race -count=1 ./...
 
 FROM src AS build
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/statuslite . && mkdir -p /out/data
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/upbeat . && mkdir -p /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/statuslite /statuslite
+COPY --from=build /out/upbeat /upbeat
 COPY --from=build --chown=65532:65532 /out/data /data
 USER nonroot
 EXPOSE 8080
-ENTRYPOINT ["/statuslite"]
+ENTRYPOINT ["/upbeat"]
 CMD ["-config", "/config/config.yaml"]

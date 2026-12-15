@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -95,7 +96,7 @@ func newToken() string {
 // newMonitor seeds data from the config; load() replaces it when a data file exists.
 func newMonitor(cfg *Config) *Monitor {
 	m := &Monitor{byKey: map[string]*Endpoint{}, started: time.Now(), client: &http.Client{},
-		settings: Settings{Title: "Status"}, dashboards: cfg.Dashboards}
+		settings: Settings{Title: "Upbeat"}, dashboards: cfg.Dashboards}
 	m.notify = m.broadcast
 	for _, u := range cfg.Users {
 		u.Admin = true
@@ -209,7 +210,7 @@ func check(c *http.Client, e *EndpointCfg) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), e.Timeout)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.URL, nil) // url validated in normalize
-	req.Header.Set("User-Agent", "statuslite/1")
+	req.Header.Set("User-Agent", "Upbeat/1")
 	resp, err := c.Do(req)
 	if err != nil {
 		r.Duration, r.Error = time.Since(start), err.Error()
@@ -288,11 +289,25 @@ func (m *Monitor) broadcast(ev Event) {
 			continue
 		}
 		go func() {
-			if err := send(n, ev); err != nil {
+			if err := m.sendTo(n, ev); err != nil {
 				log.Printf("notify %s (%s): %v", n.Name, n.Type, err)
 			}
 		}()
 	}
+}
+
+// sendTo sends ev to n and records the outcome on the stored channel, for the admin list. mu must not be held.
+func (m *Monitor) sendTo(n Notifier, ev Event) error {
+	err := send(n, ev)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i := slices.IndexFunc(m.notifiers, func(x Notifier) bool { return x.ID == n.ID }); i >= 0 {
+		m.notifiers[i].LastSent, m.notifiers[i].LastError = time.Now(), ""
+		if err != nil {
+			m.notifiers[i].LastError = err.Error()
+		}
+	}
+	return err
 }
 
 func (m *Monitor) save() error {

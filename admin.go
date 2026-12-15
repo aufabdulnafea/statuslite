@@ -42,8 +42,7 @@ func (s *server) admin(w http.ResponseWriter, r *http.Request) {
 			done, err = s.postUser(r, u)
 		case "settings":
 			err = s.m.edit(func() error {
-				s.m.settings.Title = cmp(strings.TrimSpace(r.FormValue("title")), "Status")
-				s.m.settings.AllowRegistration = r.FormValue("allow_registration") != ""
+				s.m.settings.Title = cmp(strings.TrimSpace(r.FormValue("title")), "Upbeat")
 				return nil
 			})
 		default:
@@ -332,7 +331,7 @@ func (s *server) postNotifier(r *http.Request, p *page) (string, error) {
 		if i < 0 {
 			return "", errors.New("channel not found")
 		}
-		if err := send(n, Event{Test: true}); err != nil {
+		if err := s.m.sendTo(n, Event{Test: true}); err != nil {
 			return "", fmt.Errorf("test to %s failed: %v", n.Name, err)
 		}
 		p.Flash = "Test sent to " + n.Name + ". Check that it arrived."
@@ -357,7 +356,7 @@ func (s *server) postNotifier(r *http.Request, p *page) (string, error) {
 	if err != nil || r.FormValue("action") != "savetest" {
 		return "saved", err
 	}
-	if err := send(n, Event{Test: true}); err != nil {
+	if err := s.m.sendTo(n, Event{Test: true}); err != nil {
 		return "", fmt.Errorf("Saved, but the test to %s failed: %v", n.Name, err)
 	}
 	return "tested", nil
@@ -383,7 +382,13 @@ func slugify(title string) string {
 
 func (s *server) postUser(r *http.Request, me *User) (string, error) {
 	name := r.FormValue("name")
-	if r.FormValue("action") == "add" {
+	switch r.FormValue("action") {
+	case "registration":
+		return "saved", s.m.edit(func() error {
+			s.m.settings.AllowRegistration = r.FormValue("allow_registration") != ""
+			return nil
+		})
+	case "add":
 		_, err := s.addUser(name, r.FormValue("password"), r.FormValue("password"), r.FormValue("admin") != "")
 		return "saved", err
 	}

@@ -1,5 +1,5 @@
 .env
-/statuslite
+/upbeat
 /data/
 *.tmp
 state.json

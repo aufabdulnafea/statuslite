@@ -91,7 +91,7 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 			return nil
 		})
 	}
-	funcs := template.FuncMap{"dur": fmtDur, "has": slices.Contains[[]string], "prefix": strings.HasPrefix,
+	funcs := template.FuncMap{"dur": fmtDur, "has": slices.Contains[[]string], "prefix": strings.HasPrefix, "ago": ago,
 		"secs": func(n int) string { return fmtDur(time.Duration(n) * time.Second) }}
 	s := &server{cfg: cfg, m: m, secret: []byte(secret), tmpl: template.Must(template.New("").Funcs(funcs).Parse(uiHTML)), lim: limiter{m: map[string]*attempts{}}}
 	mux := http.NewServeMux()
@@ -275,7 +275,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	setup := s.noUsers()
 	p := page{Title: "Create account", Setup: setup}
 	if setup {
-		p.Title = "Set up statuslite"
+		p.Title = "Set up Upbeat"
 	}
 	s.m.mu.Lock()
 	open := setup || s.m.settings.AllowRegistration
