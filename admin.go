@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // admin serves /admin/{section}: GET shows the list (and a form with ?id= or ?new), POST runs form "action".
@@ -116,7 +118,7 @@ func cmp(v, def string) string {
 // loadForm fills the edit form for GET ?new or ?id=; false when the id is unknown.
 func (s *server) loadForm(r *http.Request, p *page) bool {
 	q := r.URL.Query()
-	id, isNew := q.Get("id"), q.Has("new")
+	id, isNew := q.Get("id"), q.Has("new") || q.Has("clone")
 	if id == "" && !isNew {
 		return true
 	}
@@ -127,6 +129,21 @@ func (s *server) loadForm(r *http.Request, p *page) bool {
 	case "monitors":
 		p.Kind = cmp(q.Get("kind"), "http")
 		p.Mon = EndpointCfg{Group: q.Get("group"), Interval: time.Minute, Timeout: 10 * time.Second, Status: 200, Heartbeat: 25 * time.Hour, Alert: &AlertCfg{FailureThreshold: 3, SuccessThreshold: 2}, CertDays: 14}
+		for _, n := range s.m.notifiers {
+			if n.Default {
+				p.Mon.Alert.Channels = append(p.Mon.Alert.Channels, n.ID)
+			}
+		}
+		if src := s.m.find(q.Get("clone")); src != nil { // "Duplicate": same settings, new name and token
+			p.Mon, p.Kind = src.EndpointCfg, src.Kind()
+			p.Mon.ID, p.Mon.Name, p.Mon.Token = "", src.Name+" (copy)", ""
+			if p.Mon.Alert != nil {
+				a := *p.Mon.Alert
+				a.Channels = slices.Clone(a.Channels)
+				p.Mon.Alert = &a
+			}
+			return true
+		}
 		if isNew {
 			return true
 		}
@@ -156,7 +173,7 @@ func (s *server) loadForm(r *http.Request, p *page) bool {
 		}
 		p.Notif = s.m.notifiers[i]
 	case "notices":
-		p.Notice = Notice{Start: time.Now().UTC().Truncate(time.Minute), Maintenance: q.Get("kind") == "maintenance"}
+		p.Notice = Notice{Start: time.Now().UTC().Truncate(time.Minute), Maintenance: q.Get("kind") == "maintenance", Announce: q.Get("kind") == "announcement"}
 		if isNew {
 			return true
 		}
@@ -174,7 +191,11 @@ func (s *server) loadForm(r *http.Request, p *page) bool {
 // fillAdmin adds the list data every admin page shows.
 func (s *server) fillAdmin(r *http.Request, p *page) {
 	if p.Section == "monitors" {
-		p.Monitors, _ = s.m.view(nil, true)
+		var d Dashboard
+		if t := r.URL.Query().Get("tag"); t != "" && !p.Form {
+			d.Tags, p.Query = []string{t}, t
+		}
+		p.Monitors, _ = s.m.view(d, true)
 		if p.Kind == "push" && p.Mon.Name != "" {
 			scheme := map[bool]string{true: "https", false: "http"}[s.https(r)]
 			p.PushURL = scheme + "://" + r.Host + "/api/v1/endpoints/" + key(p.Mon.Group, p.Mon.Name) + "/external"
@@ -200,12 +221,16 @@ func (s *server) fillAdmin(r *http.Request, p *page) {
 	if p.Section == "notices" {
 		now := time.Now()
 		for _, n := range slices.Backward(s.m.notices) {
-			p.Notices = append(p.Notices, noticeView{n, n.State(now), noticeWhen(n)})
+			p.Notices = append(p.Notices, newNoticeView(n, now))
 		}
 	}
 	p.Tokens = slices.Clone(s.m.tokens)
-	p.Audit = slices.Clone(s.m.audit)
-	slices.Reverse(p.Audit)
+	p.Query = strings.TrimSpace(r.URL.Query().Get("q"))
+	for _, a := range slices.Backward(s.m.audit) {
+		if p.Query == "" || strings.Contains(strings.ToLower(a.User+" "+a.Action), strings.ToLower(p.Query)) {
+			p.Audit = append(p.Audit, a)
+		}
+	}
 	p.Notifiers = slices.Clone(s.m.notifiers)
 	p.Users = slices.Clone(s.m.users)
 	if p.Settings.Title == "" { // postSettings keeps what was typed when saving failed
@@ -261,23 +286,36 @@ func (s *server) postMonitor(r *http.Request, p *page) (string, error) {
 	id := r.FormValue("id")
 	switch r.FormValue("action") {
 	case "delete":
+		if s.m.isManaged() {
+			return "", errManaged
+		}
 		return "deleted", s.m.edit(func() error {
-			if e := s.m.find(id); e != nil {
-				s.m.settle(e, "was deleted while down")
-			}
-			s.m.eps = slices.DeleteFunc(s.m.eps, func(e *Endpoint) bool { return e.ID == id })
-			s.m.reindex()
+			s.m.deleteMonitor(id)
 			return nil
 		})
 	case "pause":
 		return "saved", s.m.edit(func() error {
 			if e := s.m.find(id); e != nil {
-				if !e.Paused {
-					s.m.settle(e, "was paused while down")
+				s.m.setPaused(e, !e.Paused)
+			}
+			return nil
+		})
+	case "bulk-pause", "bulk-resume", "bulk-delete":
+		ids := r.PostForm["ids"]
+		if len(ids) == 0 {
+			return "", errors.New("tick the monitors to change first")
+		}
+		act := strings.TrimPrefix(r.FormValue("action"), "bulk-")
+		if act == "delete" && s.m.isManaged() {
+			return "", errManaged
+		}
+		return map[bool]string{true: "deleted", false: "saved"}[act == "delete"], s.m.edit(func() error {
+			for _, id := range ids {
+				if act == "delete" {
+					s.m.deleteMonitor(id)
+				} else if e := s.m.find(id); e != nil {
+					s.m.setPaused(e, act == "pause")
 				}
-				e.Paused = !e.Paused
-				e.next = time.Time{}
-				e.added = time.Now() // a resumed push monitor gets a fresh heartbeat window
 			}
 			return nil
 		})
@@ -287,30 +325,20 @@ func (s *server) postMonitor(r *http.Request, p *page) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if s.m.isManaged() {
+		return "", errManaged
+	}
 	return "saved", s.m.edit(func() error {
-		k := key(c.Group, c.Name)
-		if e := s.m.byKey[k]; e != nil && e.ID != c.ID {
-			return fmt.Errorf("a monitor named %q already exists in group %q", c.Name, c.Group)
+		isNew := c.ID == "" || s.m.find(c.ID) == nil
+		id, err := s.m.putMonitor(c)
+		if err != nil {
+			return err
 		}
-		if e := s.m.find(c.ID); e != nil {
-			switch {
-			case e.Kind() != c.Kind():
-				s.m.settle(e, "was changed while down")
-				e.state = state{}
-			case c.Paused && !e.Paused:
-				s.m.settle(e, "was paused while down")
-			case c.Alert == nil:
-				s.m.settle(e, "had its alerts turned off while down")
-			}
-			e.EndpointCfg, e.next = c, time.Time{}
-		} else {
-			c.ID = newID()
-			s.m.eps = append(s.m.eps, &Endpoint{EndpointCfg: c, added: time.Now()})
-			if c.Kind() == "push" { // show the new token and curl command next
-				p.Next = "/admin/monitors?id=" + c.ID
-				if p.Back != "" {
-					p.Next += "&back=" + url.QueryEscape(p.Back)
-				}
+		c.ID = id
+		if isNew && c.Kind() == "push" { // show the new token and curl command next
+			p.Next = "/admin/monitors?id=" + c.ID
+			if p.Back != "" {
+				p.Next += "&back=" + url.QueryEscape(p.Back)
 			}
 		}
 		// Added from a dashboard that lists its groups: make sure the monitor shows up there.
@@ -324,6 +352,62 @@ func (s *server) postMonitor(r *http.Request, p *page) (string, error) {
 		s.m.reindex()
 		return nil
 	})
+}
+
+// putMonitor adds c, or replaces the monitor with c's ID, and returns its ID. c must be normalized. mu must be held.
+func (m *Monitor) putMonitor(c EndpointCfg) (string, error) {
+	if e := m.byKey[key(c.Group, c.Name)]; e != nil && e.ID != c.ID {
+		return "", fmt.Errorf("a monitor named %q already exists in group %q", c.Name, c.Group)
+	}
+	if c.Alert != nil {
+		for _, ch := range c.Alert.Channels {
+			if !slices.ContainsFunc(m.notifiers, func(n Notifier) bool { return n.ID == ch }) {
+				return "", fmt.Errorf("no alert channel %q", ch)
+			}
+		}
+	}
+	if e := m.find(c.ID); e != nil && c.ID != "" {
+		switch {
+		case e.Kind() != c.Kind():
+			m.settle(e, "was changed while down")
+			e.state = state{}
+		case c.Paused && !e.Paused:
+			m.settle(e, "was paused while down")
+		case c.Alert == nil:
+			m.settle(e, "had its alerts turned off while down")
+		}
+		e.EndpointCfg, e.next = c, time.Time{}
+	} else {
+		c.ID = newID()
+		m.eps = append(m.eps, &Endpoint{EndpointCfg: c, added: time.Now()})
+	}
+	m.reindex()
+	return c.ID, nil
+}
+
+// deleteMonitor removes the monitor with this ID and its history. mu must be held.
+func (m *Monitor) deleteMonitor(id string) bool {
+	e := m.find(id)
+	if e == nil {
+		return false
+	}
+	m.settle(e, "was deleted while down")
+	m.eps = slices.DeleteFunc(m.eps, func(x *Endpoint) bool { return x == e })
+	m.hist.forget(id)
+	m.reindex()
+	return true
+}
+
+// setPaused pauses or resumes e. mu must be held.
+func (m *Monitor) setPaused(e *Endpoint, paused bool) {
+	if paused == e.Paused {
+		return
+	}
+	if paused {
+		m.settle(e, "was paused while down")
+	}
+	e.Paused, e.next, e.Started = paused, time.Time{}, time.Time{}
+	e.added = time.Now() // a resumed push monitor gets a fresh heartbeat window
 }
 
 func parseMonitor(r *http.Request) (EndpointCfg, error) {
@@ -345,9 +429,37 @@ func parseMonitor(r *http.Request) (EndpointCfg, error) {
 		return d
 	}
 	num := func(k string) int { n, _ := strconv.Atoi(strings.TrimSpace(f.Get(k))); return n }
-	switch f.Get("kind") {
-	case "http":
-		c.URL, c.CertDays = strings.TrimSpace(f.Get("url")), num("cert_days")
+	lines := func(k string) []string {
+		var out []string
+		for l := range strings.Lines(f.Get(k)) {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	list := func(k string) []string {
+		var out []string
+		for _, v := range strings.Split(f.Get(k), ",") {
+			if v = strings.TrimSpace(v); v != "" {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	kind := f.Get("kind")
+	switch kind {
+	case "http", "steps":
+		if kind == "http" {
+			c.URL = strings.TrimSpace(f.Get("url"))
+		} else if err := yaml.Unmarshal([]byte(f.Get("steps")), &c.Steps); err != nil || len(c.Steps) == 0 {
+			errs = append(errs, errors.New("steps: give a YAML list of requests, each with at least a url"))
+		}
+		c.CertDays, c.Assert = num("cert_days"), lines("assert")
+		c.Proxy, c.ClientCert, c.ClientKey = strings.TrimSpace(f.Get("proxy")), strings.TrimSpace(f.Get("client_cert")), strings.TrimSpace(f.Get("client_key"))
+		if tu := strings.TrimSpace(f.Get("oauth_token_url")); tu != "" {
+			c.OAuth = &OAuth{TokenURL: tu, ClientID: strings.TrimSpace(f.Get("oauth_client_id")), ClientSecret: f.Get("oauth_client_secret"), Scopes: strings.TrimSpace(f.Get("oauth_scopes"))}
+		}
 		st := strings.ToLower(strings.TrimSpace(f.Get("status")))
 		if class, ok := strings.CutSuffix(st, "xx"); ok { // "2xx" is stored as 2
 			st = class
@@ -356,10 +468,21 @@ func parseMonitor(r *http.Request) (EndpointCfg, error) {
 		if c.Status, err = strconv.Atoi(cmp(st, "0")); err != nil {
 			errs = append(errs, fmt.Errorf("expected status: %q is not a code like 200 or 2xx", st))
 		}
-	case "tcp":
-		c.URL = "tcp://" + strings.TrimPrefix(strings.TrimSpace(f.Get("host")), "tcp://")
-	case "dns":
-		c.URL = "dns://" + strings.TrimPrefix(strings.TrimSpace(f.Get("hostname")), "dns://")
+	case "ws", "redis", "postgres", "mysql": // full URLs, they can carry a password or database
+		c.URL = strings.TrimSpace(f.Get("url_" + kind))
+		if !strings.Contains(c.URL, "://") {
+			c.URL = kind + "://" + c.URL
+		}
+	case "tcp", "dns", "ping", "tls", "udp", "ssh", "docker", "group":
+		a := strings.TrimSpace(cmp(f.Get("address"), cmp(f.Get("host"), f.Get("hostname"))))
+		if _, rest, ok := strings.Cut(a, "://"); ok {
+			a = rest
+		}
+		c.URL = kind + "://" + a
+		c.DNSType, c.StartTLS, c.MinUp = f.Get("dns_type"), f.Get("starttls"), num("min_up")
+		if kind == "udp" {
+			c.Body, c.BodyContains = f.Get("payload"), f.Get("udp_expect")
+		}
 	case "push":
 		c.Heartbeat = dur("heartbeat", "Heartbeat")
 		if c.Token == "" {
@@ -368,16 +491,24 @@ func parseMonitor(r *http.Request) (EndpointCfg, error) {
 	default:
 		return c, errors.New("pick a monitor type")
 	}
+	c.Tags = list("tags")
 	if c.Kind() != "push" {
 		c.Interval, c.Timeout, c.MaxResponseTime = dur("interval", "Interval"), dur("timeout", "Timeout"), dur("max_response_time", "Max response time")
+		c.RetryInterval, c.Invert = dur("retry_interval", "Retry every"), f.Get("invert") != ""
+		c.Degrade, c.DomainDays, c.Resolver = f.Get("degrade") != "", num("domain_days"), strings.TrimSpace(f.Get("resolver"))
+		c.IPVersion, c.Regions, c.Quorum = num("ip_version"), list("regions"), num("quorum")
+	} else {
+		c.MaxResponseTime = dur("max_runtime", "Max run time")
 	}
 	if f.Get("alert") != "" {
 		c.Alert = &AlertCfg{FailureThreshold: num("failure_threshold"), SuccessThreshold: num("success_threshold"),
-			Remind: dur("remind", "Remind every"), Channels: f["channels"]}
+			Remind: dur("remind", "Remind every"), Channels: f["channels"], NoResolved: f.Get("no_resolved") != "", Description: f.Get("alert_description"),
+			OnDegraded: f.Get("on_degraded") != ""}
 	}
 	if strings.TrimSpace(c.Name) == "" && c.Kind() != "push" {
-		if u, err := url.Parse(c.URL); err == nil {
-			c.Name = u.Hostname()
+		c.Name = c.host()
+		if c.Name == "" {
+			_, c.Name, _ = strings.Cut(c.URL, "://") // docker container, group
 		}
 	}
 	if c.Group == "__new" { // "New group…" in the picker
@@ -393,6 +524,9 @@ func parseMonitor(r *http.Request) (EndpointCfg, error) {
 }
 
 func (s *server) postDashboard(r *http.Request, p *page) (string, error) {
+	if s.m.isManaged() {
+		return "", errManaged
+	}
 	orig := r.FormValue("orig")
 	if r.FormValue("action") == "delete" {
 		return "deleted", s.m.edit(func() error {
@@ -402,7 +536,15 @@ func (s *server) postDashboard(r *http.Request, p *page) (string, error) {
 	}
 	d := Dashboard{Slug: strings.ToLower(strings.TrimSpace(r.FormValue("slug"))), Title: strings.TrimSpace(r.FormValue("title")),
 		Description: strings.TrimSpace(r.FormValue("description")), Public: r.FormValue("public") != "", Groups: r.PostForm["groups"],
-		Logo: strings.TrimSpace(r.FormValue("logo")), Link: strings.TrimSpace(r.FormValue("link"))}
+		Logo: strings.TrimSpace(r.FormValue("logo")), Link: strings.TrimSpace(r.FormValue("link")),
+		DailyBars: r.FormValue("daily_bars") != "", Subscribe: r.FormValue("subscribe") != "", Embed: r.FormValue("embed") != "",
+		Domain: strings.ToLower(strings.TrimSpace(r.FormValue("domain"))), Lang: r.FormValue("lang"), Footer: strings.TrimSpace(r.FormValue("footer")),
+		CSS: r.FormValue("css")}
+	for _, t := range strings.Split(r.FormValue("tags"), ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			d.Tags = append(d.Tags, t)
+		}
+	}
 	if r.FormValue("scope") == "all" {
 		d.Groups = nil
 	}
@@ -424,6 +566,9 @@ func (s *server) postDashboard(r *http.Request, p *page) (string, error) {
 		if d.Slug != orig && slices.ContainsFunc(s.m.dashboards, func(x Dashboard) bool { return x.Slug == d.Slug }) {
 			return fmt.Errorf("a dashboard at /d/%s already exists", d.Slug)
 		}
+		if err := s.m.domainFree(d.Domain, orig); err != nil {
+			return err
+		}
 		if i := slices.IndexFunc(s.m.dashboards, func(x Dashboard) bool { return x.Slug == orig }); orig != "" && i >= 0 {
 			s.m.dashboards[i] = d
 		} else {
@@ -437,13 +582,11 @@ func (s *server) postNotifier(r *http.Request, p *page) (string, error) {
 	id := r.FormValue("id")
 	switch r.FormValue("action") {
 	case "delete":
+		if s.m.isManaged() {
+			return "", errManaged
+		}
 		return "deleted", s.m.edit(func() error {
-			s.m.notifiers = slices.DeleteFunc(s.m.notifiers, func(n Notifier) bool { return n.ID == id })
-			for _, e := range s.m.eps { // a monitor whose only picked channel is gone would alert nowhere
-				if e.Alert != nil {
-					e.Alert.Channels = slices.DeleteFunc(slices.Clone(e.Alert.Channels), func(c string) bool { return c == id })
-				}
-			}
+			s.m.deleteNotifier(id)
 			return nil
 		})
 	case "test":
@@ -463,14 +606,19 @@ func (s *server) postNotifier(r *http.Request, p *page) (string, error) {
 		p.Flash = "Test sent to " + n.Name + ". Check that it arrived."
 		return "", nil
 	}
-	n := Notifier{ID: id, Name: r.FormValue("name"), Type: r.FormValue("type"), URL: r.FormValue("url"),
-		Token: r.FormValue("token"), To: r.FormValue("to"), Disabled: r.FormValue("disabled") != ""}
+	if s.m.isManaged() {
+		return "", errManaged
+	}
+	n := Notifier{ID: id, Name: r.FormValue("name"), Type: r.FormValue("type"), URL: r.FormValue("url"), From: r.FormValue("from"),
+		Token: r.FormValue("token"), To: r.FormValue("to"), Disabled: r.FormValue("disabled") != "",
+		Default: r.FormValue("default") != "", Template: r.FormValue("template")}
 	p.Form, p.Notif = true, n
 	if err := n.validate(); err != nil {
 		return "", err
 	}
 	err := s.m.edit(func() error {
 		if i := slices.IndexFunc(s.m.notifiers, func(x Notifier) bool { return x.ID == n.ID }); n.ID != "" && i >= 0 {
+			n.LastSent, n.LastError = s.m.notifiers[i].LastSent, s.m.notifiers[i].LastError
 			s.m.notifiers[i] = n
 		} else {
 			n.ID = newID()
@@ -486,6 +634,26 @@ func (s *server) postNotifier(r *http.Request, p *page) (string, error) {
 		return "", fmt.Errorf("Saved, but the test to %s failed: %v", n.Name, err)
 	}
 	return "tested", nil
+}
+
+// domainFree fails when another dashboard than the one at slug orig uses domain. mu must be held.
+func (m *Monitor) domainFree(domain, orig string) error {
+	if domain != "" && slices.ContainsFunc(m.dashboards, func(x Dashboard) bool { return x.Domain == domain && x.Slug != orig }) {
+		return fmt.Errorf("another dashboard already uses %s", domain)
+	}
+	return nil
+}
+
+// deleteNotifier removes a channel and unpicks it from monitors. mu must be held.
+func (m *Monitor) deleteNotifier(id string) bool {
+	n := len(m.notifiers)
+	m.notifiers = slices.DeleteFunc(m.notifiers, func(n Notifier) bool { return n.ID == id })
+	for _, e := range m.eps { // a monitor whose only picked channel is gone would alert nowhere
+		if e.Alert != nil {
+			e.Alert.Channels = slices.DeleteFunc(slices.Clone(e.Alert.Channels), func(c string) bool { return c == id })
+		}
+	}
+	return len(m.notifiers) < n
 }
 
 // slugify turns a title into a dashboard URL name: "Ops & Infra" -> "ops-infra".

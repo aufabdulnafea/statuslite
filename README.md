@@ -22,9 +22,9 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 
 ## Why Upbeat?
 
-- **Tiny and boring to run.** One static binary in a ~12 MB distroless image. No database server, no Node at runtime, no CDN. Uses about 20 MB of RAM.
+- **Tiny and boring to run.** One static binary in a small distroless image. No database server (history goes into an embedded SQLite file), no Node at runtime, no CDN.
 - **Set up in the browser.** The first account you create is the admin. Monitors, dashboards, alert channels and users are all managed in the web UI. No YAML needed.
-- **Watches what cron can't.** Besides HTTP and TCP checks, *push monitors* go down when a backup or cron job stops reporting in.
+- **Watches what cron can't.** HTTP, TCP, DNS, ping, TLS, UDP, SSH, WebSocket, Redis, PostgreSQL, MySQL, Docker and multi-step API checks, plus *push monitors* that go down when a backup or cron job stops reporting in.
 - **Status pages included.** Make as many dashboards as you like. Each is public or private and shows all monitors or only some groups. Only admins see monitor targets and error details.
 - **Secure by default.** Strict CSP with no inline scripts, bcrypt passwords, signed sessions, login rate limiting, CSRF protection, and a non-root, read-only container.
 - **Drop-in for Gatus push scripts.** The push API uses the same URLs, so existing `curl` hooks keep working.
@@ -33,15 +33,18 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 
 | | |
 |---|---|
-| **Checks** | HTTP(S): method, headers, request body, expected status (a code or a class like `2xx`), max response time, body must / must not contain, TLS certificate expiry warning, optional no-redirects and skip-verify. TCP: port open. DNS: name resolves. Push: heartbeat with a token (POST or GET). |
-| **Alerts** | Email · ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes, optional reminders while down. Each monitor goes to every channel or to the ones it picks. Failed alerts are retried twice. Pausing, deleting or muting a down monitor closes its alert. Each channel shows whether its last alert or test was delivered. |
-| **Dashboards** | Public or private, filtered by group, optional logo and homepage link, auto-refresh (10 s to 5 min, or off), 60-check history bars, response-time sparklines, 30-day uptime (hover for today and 7 days). |
-| **Incidents** | Report incidents and schedule maintenance under **Manage → Incidents**. They show on the dashboards of the affected groups and in an Atom feed (`/d/<address>/feed.xml`). Monitors send no alerts during maintenance. |
-| **API** | Status badges (`/badge/<group>_<name>.svg`, for monitors on a public dashboard), JSON status (`/api/v1/status/<address>`), Prometheus `/metrics` and config export/import (`GET`/`PUT /api/v1/config`) with API tokens. Backup download and import in the UI. Admin changes are logged. |
-| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. Log in with username or email. Two-factor login with any authenticator app, with 8 one-time recovery codes (admins can also reset it). "Log out everywhere else" under **Account**. |
-| **Email** | Add any SMTP server under **Manage → Settings** to send password-reset links, security notices (password, email or 2FA changed) and alerts to Email channels. |
-| **UI** | Light and dark mode, mobile layout, keyboard friendly. Forms open in dialogs, so you never lose your place. |
-| **Storage** | One JSON file with the last 100 results and 90 daily totals per monitor. Written atomically on every change, every minute and on shutdown. |
+| **Checks** | **HTTP(S)**: method, headers, body, expected status (a code or a class like `2xx`), max response time, body must / must not contain, certificate expiry, proxy (http/socks5), mutual TLS, OAuth 2 client credentials, no-redirects, skip-verify. **Rules** like `json:data.items[0].status == ok`, `header:Content-Type contains json`, `response_time < 800ms` or `body matches ^OK`. **Multi-step**: a chain of requests that passes values on (log in, then call with the token). **TCP**, **DNS** (A/AAAA/CNAME/MX/NS/TXT, own resolver), **ping** (ICMP, no root needed), **TLS** (with STARTTLS for SMTP/IMAP/POP3/FTP), **UDP**, **SSH** banner, **WebSocket**, **Redis** `PING`, **PostgreSQL** and **MySQL** handshakes (no drivers), **Docker** container running/healthy, **group** monitors (up while N of a group are up), **push** heartbeats with `/start` and exit codes. Domain registration expiry (RDAP). IPv4/IPv6 choice. Upside-down mode. Faster retries while failing. Jittered start and a concurrency limit. |
+| **Degraded** | Slow responses, expiring certificates or domains and failed `response_time`/`cert_days` rules can make a monitor *degraded* (amber) instead of down, with optional alerts. |
+| **Alerts** | Email · ntfy · Telegram · Discord · Slack / Mattermost · Microsoft Teams · Google Chat · Matrix · PagerDuty · Opsgenie · Zulip · Rocket.Chat · Pushbullet · Home Assistant · Signal · Twilio SMS · Apprise (100+ more) · webhook with your own body template. Alert after *N* failures, recovered after *M* successes, reminders, per-monitor note (runbook link), optional "no recovered alert". Default channels for new monitors. Failed alerts are retried. Pausing, deleting or muting a down monitor closes its alert. |
+| **Dashboards** | Public or private, by group and/or tag, logo, homepage link, custom domain, custom CSS and footer, embeddable (`?embed`), English/German/French/Spanish, live updates (server-sent events) with polling as fallback, 60-check or 90-day bars, recent incidents, email subscriptions, monthly SLA report (uptime, downtime, MTTR, MTBF; HTML and CSV). Each monitor has its own page (`/m/<group>_<name>`) with response-time charts (24 h to 90 days), uptime for 24 h to a year, p95, status changes and certificate/domain expiry. |
+| **Incidents** | Incidents with a timeline (investigating → identified → monitoring → resolved), maintenance (one-off, or daily/weekly in any time zone) and announcement banners, under **Manage → Incidents** or the API. Shown on the affected dashboards, in an Atom feed and emailed to subscribers. Monitors send no alerts during maintenance. |
+| **API** | REST API for monitors, alert channels, dashboards and notices (`/api/v1/monitors` …) with read, write or probe tokens. Status badges (status, uptime 1/7/30/90 days, response time, certificate). JSON status, Prometheus `/metrics`, config export/import. Admin changes are logged and searchable. |
+| **Config as code** | `manage: true` makes the monitors, dashboards and channels in `config.yaml` the source of truth, reloaded on `SIGHUP`. |
+| **Remote probes** | Run `upbeat -probe https://status.example.com` elsewhere to check monitors from other regions. A monitor is down when *N* regions fail. |
+| **Users** | Admins manage everything; viewers see private dashboards. Single sign-on with any OpenID Connect provider (Google, Microsoft, Keycloak, Authentik…), with an admin group. Two-factor login with recovery codes. "Log out everywhere else". |
+| **Email** | Any SMTP server, for password resets, security notices, alerts and status-page subscribers (double opt-in, one-click unsubscribe). |
+| **UI** | Light and dark mode, mobile layout, keyboard friendly. Forms open in dialogs. Tags with filters, duplicate, bulk pause/resume/delete. |
+| **Storage** | Configuration and alert state in one JSON file, written atomically. Every result in an embedded SQLite file (`history.db`): single results for 14 days, hourly totals for 400 days. |
 
 ## Screenshots
 
@@ -101,7 +104,7 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
   "https://status.example.com/api/v1/endpoints/jobs_nightly-backup/external?success=true&duration=12s"
 ```
 
-On failure, send `success=false&error=what-went-wrong`. `GET` works too, for tools that can't send POST. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you. Give it the monitor's `<group>_<name>` key, and set that monitor's push token to `CRON_PUSH_TOKEN` from `.env`:
+On failure, send `success=false&error=what-went-wrong`, or just the command's `exit_code=$?` (non-zero fails). Call `…/start` instead of `…/external` when the job begins: Upbeat then measures the run time itself, and with **Longest run** set it goes down when a run never finishes. `GET` works too, for tools that can't send POST. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you. Give it the monitor's `<group>_<name>` key, and set that monitor's push token to `CRON_PUSH_TOKEN` from `.env`:
 
 ```cron
 0 3 * * *  /opt/upbeat/cron-push.sh jobs_nightly-backup /usr/local/bin/backup.sh
@@ -117,14 +120,37 @@ On failure, send `success=false&error=what-went-wrong`. `GET` works too, for too
 | `data_file` | `state.json` | Where all data is kept (`/data/state.json` in Docker). |
 | `trust_proxy` | `false` | Read the client IP and scheme from `X-Forwarded-*`. Turn it on **only** behind a reverse proxy. |
 | `session_secret` | generated | At least 32 characters. When empty, one is generated and stored in the data file. |
+| `history_file` | `history.db` next to `data_file` | SQLite file for long history. |
+| `history_days` | `14` | Days every single result is kept. Hourly totals are kept 400 days. |
+| `concurrency` | `32` | Most checks running at the same time. |
+| `docker_socket` | `/var/run/docker.sock` | For Docker container monitors. Mount it read-only into the container (see `compose.yaml`). |
+| `manage` | `false` | Config as code: see below. |
+| `notifiers` | | Alert channels, like `{name: ops, type: slack, url: …}`. `id` defaults to `name`; monitors pick them with `alert: {channels: [ops]}`. |
+| `oidc` | | Single sign-on: `name`, `issuer`, `client_id`, `client_secret`, optional `allowed_domains`, `admin_group`, `groups_claim`, `no_register`, `redirect_url` (default `<site>/login/oidc/callback`). Needs the site address set under **Settings**. |
 
 On the **first start only**, `telegram`, `users`, `dashboards`, `endpoints` and `external_endpoints` in the config are imported as seed data. The shipped [config](config/config.yaml) has examples of each, commented out, so a fresh install starts empty. `${VAR}` is replaced from the environment.
 
 Users seeded this way are admins. Put each one's bcrypt hash in `password_hash`: `upbeat -hash-password` reads a password from stdin and prints the hash.
 
-Command-line flags: `-config <path>` (default `config.yaml`), `-hash-password`, and `-healthcheck <url>`, which exits 0 when the URL returns HTTP 200 (used by the container healthcheck).
+Command-line flags: `-config <path>` (default `config.yaml`), `-hash-password`, `-healthcheck <url>`, which exits 0 when the URL returns HTTP 200 (used by the container healthcheck), and `-probe <url>` (below).
 
-**Backups:** copy `/data/state.json`. It holds everything. **Manage → API & backup** also downloads the configuration (monitors, dashboards, alert channels with their secrets, incidents) as JSON and imports it. Scripts can do the same with an API token:
+**Config as code.** With `manage: true`, `endpoints`, `external_endpoints`, `dashboards` and `notifiers` in the config are applied on every start and on `SIGHUP` (`docker compose kill -s HUP app`). Monitors keep their history and alert state when their name stays the same. The UI and API can still pause monitors and post incidents, but not change what the file owns.
+
+**Remote probes.** Make a token with **Probe** access and a region (like `eu-west`) under **Manage → API & backup**, then run the same binary or image anywhere:
+
+```sh
+UPBEAT_PROBE_TOKEN=upb_… upbeat -probe https://status.example.com
+```
+
+A monitor whose **Check from** lists `eu-west` (and `local` for the server itself) is checked there too, and is down when **Down when failing in** regions fail (default 1). A region that stops reporting counts as failing.
+
+**REST API.** With a write token, `GET`/`POST /api/v1/monitors`, `GET`/`PUT`/`DELETE /api/v1/monitors/<id or group_name>`, `POST …/pause` and `…/resume`, `GET …/results?since=<RFC 3339>` and `…/changes`; the same for `/api/v1/notifiers`, `/api/v1/dashboards/<address>` and `/api/v1/notices` (plus `POST /api/v1/notices/<id>/updates` with `{"Status":"identified","Text":"…"}`). Bodies use the same field names as the backup file. Read tokens see no secrets.
+
+**Custom domains.** Set a dashboard's domain (like `status.example.com`) and point the name at the server: the dashboard then shows at its root. With Caddy, `on_demand_tls` and `ask http://app:8080/api/v1/domain-check` gets certificates only for domains a dashboard uses; see the comments in the [Caddyfile](Caddyfile).
+
+**Ping** uses unprivileged ICMP sockets, so the container needs no extra capability, but the kernel must allow its group: Docker sets `net.ipv4.ping_group_range` to allow everyone by default, and `compose.yaml` sets it explicitly.
+
+**Backups:** copy `/data/state.json` (configuration, users, alert state) and, for long history, `/data/history.db` (copy it while stopped, or with `sqlite3 history.db ".backup copy.db"`). **Manage → API & backup** also downloads the configuration (monitors, dashboards, alert channels with their secrets, incidents) as JSON and imports it. Scripts can do the same with an API token:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $UPBEAT_TOKEN" https://status.example.com/api/v1/config > upbeat-config.json
@@ -138,9 +164,11 @@ Durations in this file are in nanoseconds (`60000000000` = 1m), and an import re
 - Passwords are hashed with bcrypt (cost 12). Sessions are HMAC-signed, `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS. Changing your password logs out your other sessions. To log out everyone, change `session_secret`.
 - Login and registration are limited to 5 attempts per IP every 15 minutes. Unknown usernames take as long to reject as known ones.
 - Cross-origin form posts are rejected. The CSP allows only same-origin scripts, and nothing loads from a CDN. Images may load over https, for dashboard logos.
-- API tokens are stored as SHA-256 hashes and shown once. A token can read and replace the whole configuration, including channel secrets.
+- API tokens are stored as SHA-256 hashes and shown once. Write tokens can read and replace the whole configuration, including channel secrets; read tokens see no secrets; probe tokens can only fetch their region's monitors and report results.
+- Status-page subscribers confirm their address before they get anything, every email has a one-click unsubscribe link, and outage emails never include error text. Subscribing is rate limited per IP.
+- Custom dashboard CSS is served as a separate same-origin style sheet, and footers allow only links, bold and italic, so the CSP stays strict. Only dashboards with embedding turned on may be shown in frames.
 - The container runs as non-root on a read-only filesystem with all capabilities dropped.
-- Admins can point monitors and webhooks at any address, including internal ones. Give admin rights only to people you trust with that, or turn on **Settings → Block private addresses**, which refuses loopback, LAN, link-local and CGNAT addresses after DNS resolution. ICMP ping isn't offered, because the container drops the raw-socket capability it needs. Only admins see monitor targets and error text. Viewers and anonymous visitors see only up or down and timings.
+- Admins can point monitors and webhooks at any address, including internal ones. Give admin rights only to people you trust with that, or turn on **Settings → Block private addresses**, which refuses loopback, LAN, link-local and CGNAT addresses after DNS resolution. Only admins see monitor targets and error text. Viewers and anonymous visitors see only up or down and timings.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 

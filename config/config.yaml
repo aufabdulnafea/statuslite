@@ -2,6 +2,19 @@ listen: ":8080"
 data_file: /data/state.json
 trust_proxy: true # behind Caddy; set false if exposed directly
 session_secret: "${SESSION_SECRET}" # optional; generated when empty
+# history_days: 14      # single results kept this long; hourly totals 400 days (history.db next to data_file)
+# concurrency: 32       # most checks at once
+# docker_socket: /var/run/docker.sock
+# manage: true          # make endpoints, dashboards and notifiers below the source of truth (reloaded on SIGHUP)
+
+# Single sign-on with any OpenID Connect provider. Set the site address under Manage → Settings first.
+# oidc:
+#   name: Google
+#   issuer: https://accounts.google.com
+#   client_id: "${OIDC_CLIENT_ID}"
+#   client_secret: "${OIDC_CLIENT_SECRET}"
+#   allowed_domains: [example.com]
+#   admin_group: upbeat-admins   # members become admins; needs a groups claim
 
 # Everything below is imported into data_file on FIRST start only.
 # After that, manage monitors, dashboards, notification channels and users at /admin.
@@ -32,7 +45,23 @@ telegram: # leave token empty for no telegram channel
 #     status: 200
 #     max_response_time: 2s
 #     # body_contains: "ok"
-#     alert: { failure_threshold: 3, success_threshold: 2 }
+#     alert: { failure_threshold: 3, success_threshold: 2, channels: [ops] }
+#     assert:
+#       - json:status == ok
+#       - response_time < 800ms
+#   - name: postgres
+#     group: infra
+#     url: "postgres://upbeat@db:5432/app"
+#     regions: [local, eu-west]   # also checked by a probe with an eu-west token
+#   - name: backups-host
+#     group: infra
+#     url: "ping://backup.internal"
+
+# notifiers:
+#   - name: ops
+#     type: slack
+#     url: "${SLACK_WEBHOOK_URL}"
+#     default: true
 
 # Push-based: POST /api/v1/endpoints/<group>_<name>/external?success=true|false&error=..&duration=..
 # with "Authorization: Bearer <token>". No push within heartbeat = failure.

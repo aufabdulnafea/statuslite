@@ -59,16 +59,17 @@ type email struct {
 	Facts              [][2]string // label, value
 	Button, Link       string
 	Note               string
-	Tone               string // "ok", "fail" or "" for the accent color
+	Tone               string // "ok", "fail", "warn" or "" for the accent color
+	Unsubscribe        string // absolute one-click unsubscribe URL, for status page subscribers
 }
 
 // Color and Tint are the tone's strong and pale shades, matching the web UI.
 func (e email) Color() string {
-	return map[string]string{"ok": "#16a34a", "fail": "#dc2626", "": "#4f46e5"}[e.Tone]
+	return map[string]string{"ok": "#16a34a", "fail": "#dc2626", "warn": "#d97706", "": "#4f46e5"}[e.Tone]
 }
 
 func (e email) Tint() string {
-	return map[string]string{"ok": "#e8f7ee", "fail": "#fdeceb", "": "#eef0ff"}[e.Tone]
+	return map[string]string{"ok": "#e8f7ee", "fail": "#fdeceb", "warn": "#fdf3e2", "": "#eef0ff"}[e.Tone]
 }
 
 func (e email) Initial() string { return strings.ToUpper(string([]rune(e.Site + "U")[0])) }
@@ -138,8 +139,12 @@ func (m *Monitor) mail(to string, e email) error {
 	var msg bytes.Buffer
 	mw := multipart.NewWriter(&msg)
 	_, domain, _ := strings.Cut(from.Address, "@")
-	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=%s\r\n\r\n",
-		from, (&mail.Address{Address: rcpt}), mime.QEncoding.Encode("utf-8", e.Subject), time.Now().Format(time.RFC1123Z), newToken(), domain, mw.Boundary())
+	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n",
+		from, (&mail.Address{Address: rcpt}), mime.QEncoding.Encode("utf-8", e.Subject), time.Now().Format(time.RFC1123Z), newToken(), domain)
+	if e.Unsubscribe != "" && !strings.ContainsAny(e.Unsubscribe, "\r\n<>") { // RFC 8058 one-click unsubscribe
+		fmt.Fprintf(&msg, "List-Unsubscribe: <%s>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n", e.Unsubscribe)
+	}
+	fmt.Fprintf(&msg, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", mw.Boundary())
 	for _, p := range []struct {
 		ctype string
 		body  []byte
@@ -223,6 +228,16 @@ func alertEmail(ev Event) email {
 			Lines:   []string{"A monitor failed its checks and an alert was raised. You'll get another email when it recovers."},
 			Facts:   [][2]string{{"Monitor", ev.Name}, {"Group", ev.Group}, {"Error", ev.Error}, {"Detected", at}},
 			Button:  "View status", Link: "/"}
+	case ev.Degraded:
+		return email{Subject: "🟠 " + ev.Title(), Preheader: ev.Error, Badge: "Degraded", Tone: "warn",
+			Heading: ev.Name + " is degraded",
+			Lines:   []string{"The monitor still passes, but it is slow or something expires soon."},
+			Facts:   [][2]string{{"Monitor", ev.Name}, {"Group", ev.Group}, {"Why", ev.Error}, {"Detected", at}},
+			Button:  "View status", Link: "/"}
+	}
+	if ev.Note != "" && !ev.Down {
+		return email{Subject: "🟢 " + ev.Title(), Preheader: ev.Title(), Badge: "Closed", Tone: "ok", Heading: ev.Title(),
+			Lines: []string{"The alert is closed."}, Facts: [][2]string{{"Monitor", ev.Name}, {"Group", ev.Group}, {"When", at}}, Button: "View status", Link: "/"}
 	}
 	return email{Subject: "🟢 " + ev.Title(), Preheader: ev.Name + " is responding normally again.", Badge: "Recovered", Tone: "ok",
 		Heading: ev.Name + " has recovered",

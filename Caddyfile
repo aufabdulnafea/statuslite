@@ -3,3 +3,21 @@
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy app:8080
 }
+
+# Custom domains for dashboards (Manage → Dashboards → Appearance, domain and subscriptions).
+# Caddy asks Upbeat before getting a certificate, so only domains a dashboard uses get one.
+# Uncomment both blocks, and keep {$DOMAIN} above for the admin site.
+#
+# {
+# 	on_demand_tls {
+# 		ask http://app:8080/api/v1/domain-check
+# 	}
+# }
+#
+# https:// {
+# 	tls {
+# 		on_demand
+# 	}
+# 	encode zstd gzip
+# 	reverse_proxy app:8080
+# }

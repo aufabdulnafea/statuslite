@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"errors"
+	"hash/fnv"
 	"html/template"
 	"log"
 	"net"
@@ -20,6 +21,7 @@ import (
 	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
 //go:embed ui.html
@@ -43,6 +45,8 @@ type server struct {
 	secret []byte
 	tmpl   *template.Template
 	lim    limiter
+	subLim limiter     // status page subscriptions per IP
+	oidc   *oidcClient // nil without single sign-on
 }
 
 type dashView struct {
@@ -52,6 +56,7 @@ type dashView struct {
 
 type page struct {
 	Site, Title, Error, Flash, Next string
+	OIDC                            string // single sign-on button label; empty = off
 	User                            *User
 	Setup, CanRegister, MailReady   bool
 	Token                           string       // signed token carried by the 2FA and reset forms
@@ -81,6 +86,7 @@ type page struct {
 	NotifTypes []notifType
 	Users      []User
 	Settings   Settings
+	Managed    bool // the config file owns monitors, dashboards and channels
 	Notice     Notice
 	Notices    []noticeView // a dashboard's notices, or every notice in Manage
 	Tokens     []APIToken
@@ -88,6 +94,19 @@ type page struct {
 	Audit      []Audit
 	Codes      []string // 2FA recovery codes, shown once
 	Base       string   // scheme://host, for copyable URLs
+
+	// public pages
+	Lang    string       // en, de, fr or es
+	Mon2    *monitorView // the monitor page
+	Report  []reportRow
+	Months  []string
+	Month   string
+	Embed   bool   // shown in a frame: no header or footer
+	Live    string // server-sent events URL that signals changes
+	SubMsg  string // result of a subscription request
+	CSSV    string // version of the dashboard's style sheet, for caching
+	Changes []outage
+	Query   string // audit log filter
 }
 
 func newServer(cfg *Config, m *Monitor) http.Handler {
@@ -103,14 +122,33 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 	}
 	funcs := template.FuncMap{"dur": fmtDur, "has": slices.Contains[[]string], "prefix": strings.HasPrefix, "ago": ago,
 		"secs": func(n int) string { return fmtDur(time.Duration(n) * time.Second) }, "key": key, "status": statusText,
-		"list": func(v ...string) []string { return v },
-		"dt": func(t time.Time) string {
+		"list":  func(v ...string) []string { return v },
+		"t":     tr,
+		"split": strings.Split,
+		"join":  strings.Join,
+		"addr":  func(u string) string { _, rest, _ := strings.Cut(u, "://"); return rest },
+		"yaml": func(v any) string {
+			b, err := yaml.Marshal(v)
+			if err != nil {
+				return ""
+			}
+			return string(b)
+		},
+		"tf":       trf,
+		"markdown": markdown,
+		"hue":      func(tag string) int { h := fnv.New32a(); h.Write([]byte(tag)); return int(h.Sum32() % 360) },
+		"dtin": func(t time.Time, tz string) string {
 			if t.IsZero() {
 				return ""
 			}
-			return t.UTC().Format(dateInput)
-		}}
-	s := &server{cfg: cfg, m: m, secret: []byte(secret), tmpl: template.Must(template.New("").Funcs(funcs).Parse(uiHTML)), lim: limiter{m: map[string]*attempts{}}}
+			return t.In(Notice{TZ: tz}.loc()).Format(dateInput)
+		},
+		"hasDay": func(days []time.Weekday, d int) bool { return slices.Contains(days, time.Weekday(d)) }}
+	s := &server{cfg: cfg, m: m, secret: []byte(secret), tmpl: template.Must(template.New("").Funcs(funcs).Parse(uiHTML)),
+		lim: limiter{m: map[string]*attempts{}}, subLim: limiter{m: map[string]*attempts{}}}
+	if cfg.OIDC != nil {
+		s.oidc = &oidcClient{cfg: cfg.OIDC}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /d/{slug}", s.dashboard)
@@ -138,12 +176,28 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 	mux.HandleFunc("POST /admin/{section}", s.admin)
 	mux.HandleFunc("POST /api/v1/endpoints/{key}/external", s.push)
 	mux.HandleFunc("GET /api/v1/endpoints/{key}/external", s.push) // for tools that can only GET
+	mux.HandleFunc("POST /api/v1/endpoints/{key}/{op}", s.push)    // op "start": the job began
+	mux.HandleFunc("GET /api/v1/endpoints/{key}/{op}", s.push)
 	mux.HandleFunc("GET /api/v1/config", s.config)
 	mux.HandleFunc("PUT /api/v1/config", s.config)
 	mux.HandleFunc("GET /api/v1/status/{slug}", s.status)
 	mux.HandleFunc("GET /d/{slug}/feed.xml", s.feed)
 	mux.HandleFunc("GET /badge/{key}", s.badge)
 	mux.HandleFunc("GET /metrics", s.metrics)
+	mux.HandleFunc("GET /m/{key}", s.monitor)
+	mux.HandleFunc("GET /d/{slug}/events", s.live)
+	mux.HandleFunc("GET /d/{slug}/report", s.report)
+	mux.HandleFunc("GET /d/{slug}/style.css", s.dashCSS)
+	mux.HandleFunc("GET /d/{slug}/subscribe", s.subscribe)
+	mux.HandleFunc("POST /d/{slug}/subscribe", s.subscribe)
+	mux.HandleFunc("GET /unsubscribe", s.unsubscribe)
+	mux.HandleFunc("POST /unsubscribe", s.unsubscribe) // RFC 8058 one-click, from mail clients
+	mux.HandleFunc("GET /api/v1/domain-check", s.domainCheck)
+	mux.HandleFunc("GET /login/oidc", s.oidcLogin)
+	mux.HandleFunc("GET /login/oidc/callback", s.oidcCallback)
+	mux.HandleFunc("GET /api/v1/probe/monitors", s.probeMonitors)
+	mux.HandleFunc("POST /api/v1/probe/results", s.probeResults)
+	s.apiRoutes(mux)
 	mux.HandleFunc("GET /admin/export", func(w http.ResponseWriter, r *http.Request) {
 		if u := s.user(r); u == nil || !u.Admin {
 			http.Redirect(w, r, "/login?next=/admin/api", http.StatusSeeOther)
@@ -158,13 +212,27 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	// Rejects cross-site form posts by Sec-Fetch-Site/Origin; push scripts (curl) send neither and pass.
-	return securityHeaders(http.NewCrossOriginProtection().Handler(http.MaxBytesHandler(mux, 64<<10)))
+	return securityHeaders(http.NewCrossOriginProtection().Handler(limitBody(mux)))
 }
+
+// limitBody caps request bodies: 64 KiB, or 8 MiB for configuration imports and probe results.
+func limitBody(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int64(64 << 10)
+		if r.URL.Path == "/api/v1/config" || r.URL.Path == "/api/v1/probe/results" || r.URL.Path == "/admin/api" {
+			n = 8 << 20
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, n)
+		h.ServeHTTP(w, r)
+	})
+}
+
+const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
-		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data: https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		hd.Set("Content-Security-Policy", csp)
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Referrer-Policy", "same-origin")
 		h.ServeHTTP(w, r)
@@ -181,6 +249,13 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	p.CanRegister = s.m.settings.AllowRegistration || len(s.m.users) == 0
 	p.MailReady = s.m.settings.SMTP.Host != "" && s.m.settings.URL != ""
 	s.m.mu.Unlock()
+	if s.oidc != nil {
+		p.OIDC = s.oidc.cfg.Name
+	}
+	p.Managed = s.m.isManaged()
+	if p.Lang == "" {
+		p.Lang = "en"
+	}
 	if p.Flash == "" {
 		p.Flash = map[string]string{"saved": "Saved.", "deleted": "Deleted.", "password": "Password changed.", "tested": "Saved. Test sent: check that it arrived.",
 			"email": "Email address saved.", "2fa-on": "Two-factor authentication is on.", "2fa-off": "Two-factor authentication is off.",
@@ -202,6 +277,11 @@ func (s *server) noUsers() bool {
 }
 
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
+	if slug := s.dashByHost(r.Host); slug != "" { // a dashboard's own domain
+		r.SetPathValue("slug", slug)
+		s.dashboard(w, r)
+		return
+	}
 	if s.noUsers() {
 		http.Redirect(w, r, "/register", http.StatusSeeOther)
 		return
@@ -217,7 +297,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	p := page{Title: "Dashboards", User: u, Refresh: refresh, Updated: time.Now().UTC().Format("15:04:05 UTC")}
 	for _, d := range ds {
 		if d.Public || u != nil {
-			_, sum := s.m.view(d.Groups, false)
+			_, sum := s.m.view(d, false)
 			p.Dashboards = append(p.Dashboards, dashView{d, sum})
 		}
 	}
@@ -258,16 +338,30 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groups, sum := s.m.view(d.Groups, u != nil && u.Admin) // targets and error text can reveal internal hosts
-	if u != nil && u.Admin {
-		for _, g := range groups {
-			for i := range g.Endpoints {
+	groups, sum := s.m.view(d, u != nil && u.Admin) // targets and error text can reveal internal hosts
+	lang := s.lang(r, d.Lang)
+	for _, g := range groups {
+		for i := range g.Endpoints {
+			if g.Endpoints[i].Lang = lang; u != nil && u.Admin {
 				g.Endpoints[i].Manage = r.URL.Path
 			}
 		}
 	}
-	s.render(w, r, http.StatusOK, "dashboard", page{Title: d.Title, Description: d.Description, User: u, Refresh: refresh, Dash: d,
-		Groups: groups, Summary: sum, Notices: s.m.noticesFor(d.Groups, time.Now()), Updated: time.Now().UTC().Format("15:04:05 UTC")})
+	p := page{Title: d.Title, Description: d.Description, User: u, Refresh: refresh, Dash: d, Lang: lang, SubMsg: r.URL.Query().Get("sub"),
+		Groups: groups, Summary: sum, Notices: s.m.noticesFor(d.Groups, time.Now()), Updated: time.Now().UTC().Format("15:04:05 UTC"),
+		Changes: s.m.outages(d, time.Now().Add(-7*24*time.Hour))}
+	p.Live = "/d/" + d.Slug + "/events"
+	if len(p.SubMsg) > 200 {
+		p.SubMsg = ""
+	}
+	if d.CSS != "" {
+		p.CSSV = cssVersion(d.CSS)
+	}
+	if d.Embed {
+		w.Header().Set("Content-Security-Policy", strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors *", 1))
+		p.Embed = r.URL.Query().Has("embed")
+	}
+	s.render(w, r, http.StatusOK, "dashboard", p)
 }
 
 const defaultRefresh = 30
@@ -681,7 +775,7 @@ func (s *server) push(w http.ResponseWriter, r *http.Request) {
 		want = e.Token
 	}
 	s.m.mu.Unlock()
-	if want == "" {
+	if op := r.PathValue("op"); want == "" || op != "" && op != "start" {
 		http.NotFound(w, r)
 		return
 	}
@@ -690,13 +784,33 @@ func (s *server) push(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	q := r.URL.Query()
-	ok, err := strconv.ParseBool(q.Get("success"))
-	if err != nil {
-		http.Error(w, "success must be true or false", http.StatusBadRequest)
+	now := time.Now()
+	if r.PathValue("op") == "start" { // the job began: its duration is measured, and a run that never finishes is noticed
+		s.m.mu.Lock()
+		e.Started = now
+		s.m.mu.Unlock()
+		s.m.dirty.Store(true)
+		w.Write([]byte("ok"))
 		return
 	}
-	res := Result{Time: time.Now(), Success: ok, Error: q.Get("error")}
+	q := r.URL.Query()
+	ok, err := strconv.ParseBool(q.Get("success"))
+	code, cerr := strconv.Atoi(q.Get("exit_code"))
+	switch {
+	case q.Has("exit_code") && cerr != nil:
+		http.Error(w, "exit_code must be a number", http.StatusBadRequest)
+		return
+	case q.Has("exit_code") && !q.Has("success"):
+		ok, err = code == 0, nil
+	}
+	if err != nil {
+		http.Error(w, "success must be true or false (or give exit_code)", http.StatusBadRequest)
+		return
+	}
+	res := Result{Time: now, Success: ok, Error: q.Get("error")}
+	if !ok && res.Error == "" && q.Has("exit_code") {
+		res.Error = "exit code " + strconv.Itoa(code)
+	}
 	if len(res.Error) > 200 {
 		res.Error = strings.ToValidUTF8(res.Error[:200], "") + "…"
 	}
@@ -706,8 +820,15 @@ func (s *server) push(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.m.mu.Lock()
+	started, cfg := e.Started, e.EndpointCfg
+	e.Started = time.Time{}
+	s.m.mu.Unlock()
+	if !q.Has("duration") && !started.IsZero() {
+		res.Duration = now.Sub(started)
+	}
 	if ok {
-		res.Error = ""
+		res = judge(slow(Result{Time: res.Time, Duration: res.Duration}, &cfg), &cfg) // MaxResponseTime is the longest a run may take
 	} else if res.Error == "" {
 		res.Error = "reported failure"
 	}
@@ -814,6 +935,9 @@ func (s *server) clientIP(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return host
 }
+
+// base is this site's scheme://host as the client sees it, for absolute links.
+func (s *server) base(r *http.Request) string { return scheme(s.https(r)) + "://" + r.Host }
 
 func (s *server) https(r *http.Request) bool {
 	return r.TLS != nil || (s.cfg.TrustProxy && r.Header.Get("X-Forwarded-Proto") == "https")

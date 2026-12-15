@@ -1,7 +1,8 @@
 {{define "head"}}<!doctype html>
-<html lang="en">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
+{{if .Dash.Slug}}<link rel="alternate" type="application/atom+xml" title="{{.Dash.Title}}" href="/d/{{.Dash.Slug}}/feed.xml">{{end}}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {{if .Refresh}}<noscript><meta http-equiv="refresh" content="{{.Refresh}}"></noscript>{{end}}
 <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"...","swap":true}],"historyCacheSize":0,"refreshOnHistoryMiss":true,"allowEval":false,"scrollIntoViewOnBoost":false}'>
@@ -104,7 +105,26 @@ svg.spark{width:110px;height:30px;display:block}svg.spark polyline{fill:none;str
 .bars{display:grid;grid-template-columns:repeat(60,1fr);gap:2px;margin-top:14px;height:30px}
 .bars span{border-radius:3px;background:var(--ok);transition:transform .1s,opacity .1s}
 .bars span:hover{transform:scaleY(1.15);opacity:.8}
-.bars .fail{background:var(--fail)}.bars .none{background:var(--none)}.bars .none:hover{transform:none;opacity:1}
+.bars .fail{background:var(--fail)}.bars .warn,.bars .part{background:var(--warn)}.bars .none{background:var(--none)}.bars .none:hover{transform:none;opacity:1}
+.bars.days{grid-template-columns:repeat(90,1fr);gap:1px}
+.banner.degraded{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn) 25%,transparent)}.banner.degraded .tt{color:var(--warn)}.banner.degraded .ic{background:var(--warn)}
+.dot.degraded{background:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+.err.warn{color:var(--warn)}
+.nm a{color:inherit;text-decoration:none}.nm a:hover{text-decoration:underline}
+body.embed main{padding-top:12px}
+footer .custom{margin-bottom:8px;color:var(--fg)}footer .custom a{color:var(--accent)}
+.subform{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}.subform input{max-width:260px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.kpis .card{padding:14px 16px}.kpis b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.kpis small{color:var(--muted);font-size:12px}
+.chart{width:100%;height:220px;display:block;overflow:visible}
+.chart .area{fill:color-mix(in srgb,var(--accent) 14%,transparent)}.chart .line{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.chart .failr{fill:var(--fail-bg)}.chart .grid{stroke:var(--line);vector-effect:non-scaling-stroke}
+.chart .pt{fill:transparent}.chart .pt:hover{fill:var(--accent)}
+.chartwrap{position:relative;padding:12px 16px 26px 56px}
+.chartwrap .yl,.chartwrap .xl{position:absolute;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chartwrap .yl{left:6px;transform:translateY(-50%)}.chartwrap .xl{bottom:4px;transform:translateX(-50%);white-space:nowrap}
+.ranges{display:flex;gap:4px;margin-left:auto}.ranges a{padding:4px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:13px}.ranges a[aria-current]{background:var(--accent-bg);color:var(--accent)}
+table.data{width:100%;border-collapse:collapse;font-size:14px}table.data th,table.data td{text-align:left;padding:10px 14px;border-top:1px solid var(--line)}table.data th{color:var(--muted);font-weight:600;font-size:12px;border-top:0}
 .axis{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px}
 .err{display:flex;gap:8px;align-items:flex-start;color:var(--fail);background:var(--fail-bg);font-size:13px;margin-top:12px;padding:8px 12px;border-radius:8px;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .err .ico{margin-top:2px}
@@ -114,6 +134,11 @@ svg.spark{width:110px;height:30px;display:block}svg.spark polyline{fill:none;str
 .pill.up{background:var(--ok-bg);color:var(--ok)}.pill.down{background:var(--fail-bg);color:var(--fail)}.pill.paused,.pill.maintenance,.pill.scheduled{background:var(--warn-bg);color:var(--warn)}.pill.active{background:var(--fail-bg);color:var(--fail)}
 .notice{margin-bottom:16px;padding:14px 18px;border-left:4px solid var(--fail)}.notice.maint,.notice.scheduled{border-left-color:var(--warn)}.notice.resolved{border-left-color:var(--ok);opacity:.85}
 .notice h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 4px}.notice p{margin:6px 0 0;white-space:pre-line}
+.notice.announce{border-left-color:var(--accent);background:var(--accent-bg)}.notice.announce.warning{border-left-color:var(--warn);background:var(--warn-bg)}
+.timeline{list-style:none;margin:14px 0 0;padding:0 0 0 14px;border-left:2px solid var(--line);display:grid;gap:12px}
+.timeline li{position:relative}.timeline li::before{content:"";position:absolute;left:-20px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--line)}
+.timeline p{margin:4px 0 0;white-space:pre-line}
+.pill.investigating{background:var(--fail-bg);color:var(--fail)}.pill.identified,.pill.monitoring,.pill.degraded{background:var(--warn-bg);color:var(--warn)}.pill.resolved{background:var(--ok-bg);color:var(--ok)}
 .logo{height:40px;width:auto;max-width:160px;object-fit:contain;margin-right:14px;vertical-align:middle}
 textarea{min-height:76px;resize:vertical}.codes{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-family:ui-monospace,monospace;font-size:15px}
 .tag{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
@@ -162,7 +187,25 @@ button.danger{background:var(--fail);border-color:var(--fail);color:#fff}button.
 .seg label{display:block;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px}
 .seg span{display:block;padding:6px 16px;font-weight:500;border-radius:6px;color:var(--muted)}
 .seg input:checked+span{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}.seg input:focus-visible+span{outline:2px solid var(--accent)}
-.f-http,.f-tcp,.f-dns,.f-push,.f-probe,.f-alert,.f-newgroup,.f-groups{display:none}
+.f-http,.f-tcp,.f-dns,.f-push,.f-probe,.f-alert,.f-newgroup,.f-groups,.f-ann,.f-maint,.f-rec,.f-weekly,
+.f-addr,.f-ping,.f-tls,.f-udp,.f-ssh,.f-ws,.f-redis,.f-postgres,.f-mysql,.f-docker,.f-group,.f-steps{display:none}
+.f-addr span:is(.f-dns,.f-tcp,.f-ping,.f-tls,.f-udp,.f-ssh,.f-docker,.f-group){display:none!important}
+form:has(input[name=kind][value=tcp]:checked) .f-addr span.f-tcp,form:has(input[name=kind][value=dns]:checked) .f-addr span.f-dns,
+form:has(input[name=kind][value=ping]:checked) .f-addr span.f-ping,form:has(input[name=kind][value=tls]:checked) .f-addr span.f-tls,
+form:has(input[name=kind][value=udp]:checked) .f-addr span.f-udp,form:has(input[name=kind][value=ssh]:checked) .f-addr span.f-ssh,
+form:has(input[name=kind][value=docker]:checked) .f-addr span.f-docker,form:has(input[name=kind][value=group]:checked) .f-addr span.f-group{display:inline!important}
+form:has(input[name=kind]:is([value=tcp],[value=dns],[value=ping],[value=tls],[value=udp],[value=ssh],[value=docker],[value=group]):checked) .f-addr{display:grid}
+form:has(input[name=kind][value=ping]:checked) :is(.f-ping,.f-probe),form:has(input[name=kind][value=tls]:checked) :is(.f-tls,.f-probe),
+form:has(input[name=kind][value=udp]:checked) :is(.f-udp,.f-probe),form:has(input[name=kind][value=ssh]:checked) :is(.f-ssh,.f-probe),
+form:has(input[name=kind][value=ws]:checked) :is(.f-ws,.f-probe),form:has(input[name=kind][value=redis]:checked) :is(.f-redis,.f-probe),
+form:has(input[name=kind][value=postgres]:checked) :is(.f-postgres,.f-probe),form:has(input[name=kind][value=mysql]:checked) :is(.f-mysql,.f-probe),
+form:has(input[name=kind][value=docker]:checked) :is(.f-docker,.f-probe),form:has(input[name=kind][value=group]:checked) .f-group,
+form:has(input[name=kind][value=steps]:checked) :is(.f-steps,.f-probe){display:grid}
+.f-region{display:none}form:has(option[value=probe]:checked) .f-region{display:grid}
+.wrapseg{flex-wrap:wrap;margin-top:8px}.morekinds summary{cursor:pointer;margin-top:6px}
+form:has(input[name=kind][value=announcement]:checked) .f-ann,form:has(input[name=kind][value=maintenance]:checked) .f-maint,
+form:has(input[name=kind][value=maintenance]:checked):has(#repeat option:not([value=""]):checked) .f-rec,
+form:has(input[name=kind][value=maintenance]:checked):has(#repeat option[value=weekly]:checked) .f-weekly{display:grid!important}
 form:has(input[name=kind][value=dns]:checked) :is(.f-dns,.f-probe),
 form:has(option[value=__new]:checked) .f-newgroup,form:has(input[name=scope][value=some]:checked) .f-groups{display:grid}
 form:has(input[name=kind][value=http]:checked) :is(.f-http,.f-probe),
@@ -177,13 +220,24 @@ form:has(#ntype option[value=slack]:checked) :is(.nf-url,.t-slack),
 form:has(#ntype option[value=gotify]:checked) :is(.nf-url,.nf-token,.t-gotify),
 form:has(#ntype option[value=pushover]:checked) :is(.nf-token,.nf-to,.t-pushover),
 form:has(#ntype option[value=email]:checked) :is(.nf-to,.t-email),
-form:has(#ntype option[value=webhook]:checked) :is(.nf-url,.nf-token,.t-webhook){display:grid}
+form:has(#ntype option[value=webhook]:checked) :is(.nf-url,.nf-token,.nf-tpl,.t-webhook),
+form:has(#ntype option[value=teams]:checked) :is(.nf-url,.t-teams),form:has(#ntype option[value=googlechat]:checked) :is(.nf-url,.t-googlechat),
+form:has(#ntype option[value=rocketchat]:checked) :is(.nf-url,.t-rocketchat),form:has(#ntype option[value=matrix]:checked) :is(.nf-url,.nf-token,.nf-to,.t-matrix),
+form:has(#ntype option[value=pagerduty]:checked) :is(.nf-token,.t-pagerduty),form:has(#ntype option[value=opsgenie]:checked) :is(.nf-url,.nf-token,.t-opsgenie),
+form:has(#ntype option[value=zulip]:checked) :is(.nf-url,.nf-token,.nf-to,.nf-from,.t-zulip),form:has(#ntype option[value=pushbullet]:checked) :is(.nf-token,.t-pushbullet),
+form:has(#ntype option[value=homeassistant]:checked) :is(.nf-url,.nf-token,.nf-to,.t-homeassistant),
+form:has(#ntype option[value=signal]:checked) :is(.nf-url,.nf-to,.nf-from,.t-signal),form:has(#ntype option[value=twilio]:checked) :is(.nf-token,.nf-to,.nf-from,.t-twilio),
+form:has(#ntype option[value=apprise]:checked) :is(.nf-url,.nf-to,.t-apprise){display:grid}
 .section{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:20px}
 .section>.st{font-size:13px;font-weight:650}
 .msg{display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:8px;margin:0 0 18px;font-size:14px;font-weight:500;border:1px solid transparent}
 .msg.error{background:var(--fail-bg);color:var(--fail);border-color:color-mix(in srgb,var(--fail) 25%,transparent)}
 .msg.ok{background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
 .confirm{display:inline-flex;gap:8px}
+.bulk{margin:0 0 18px;padding:10px 14px;border:1px dashed var(--line);border-radius:10px}
+input.pick{width:16px;height:16px;margin:0 2px 0 0;accent-color:var(--accent);flex:none}
+.chip{text-decoration:none;font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;line-height:19px;white-space:nowrap;color:hsl(var(--h) 60% 38%);background:hsl(var(--h) 70% 94%)}
+@media (prefers-color-scheme:dark){.chip{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 35% 18%)}}
 /* forms open in a dialog over the page */
 dialog.modal{border:0;padding:0;background:none;color:inherit;width:min(720px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain}
 dialog.modal::backdrop{background:rgba(13,14,17,.5);backdrop-filter:blur(3px)}
@@ -267,10 +321,11 @@ details.adv[open]>summary{color:var(--fg)}
   .scroll .actions{justify-content:flex-start!important;flex-wrap:wrap}
 }
 </style>
+{{if .CSSV}}<link rel="stylesheet" href="/d/{{.Dash.Slug}}/style.css?v={{.CSSV}}">{{end}}
 </head>
-<body hx-boost="true">
+<body hx-boost="true"{{if .Embed}} class="embed"{{end}}>
 {{if .Refresh}}<div class="progress" aria-hidden="true"><span style="animation-duration:{{.Refresh}}s"></span></div>{{end}}
-<header class="top"><div class="wrap">
+{{if not .Embed}}<header class="top"><div class="wrap">
   <a class="brand" href="/"><svg viewBox="0 0 64 64" class="logo" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M12 34h10l5-12 10 22 5-10h10" fill="none" stroke="var(--accent-fg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Site}}</a>
   <nav class="main" aria-label="Main">
     {{if .User}}
@@ -291,13 +346,13 @@ details.adv[open]>summary{color:var(--fg)}
       {{if .CanRegister}}<a class="btn sm" href="/register">Sign up</a>{{end}}
     {{end}}
   </nav>
-</div></header>
-<main{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}><div class="wrap">
+</div></header>{{end}}
+<main{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}{{with .Live}} data-live="{{.}}"{{end}}><div class="wrap">
 {{end}}
 
 {{define "foot"}}</div></main>
 <dialog class="modal" id="modal" aria-label="Edit"><div id="modal-body" hx-target="this" hx-select="#form" hx-swap="innerHTML ignoreTitle:true" hx-push-url="false"></div></dialog>
-<footer>Powered by <b>Upbeat</b></footer>
+{{if not .Embed}}<footer>{{with .Dash.Footer}}<div class="custom">{{markdown .}}</div>{{end}}Powered by <b>Upbeat</b></footer>{{end}}
 </body></html>{{end}}
 
 {{define "msgs"}}{{if .Error}}<p class="msg error" role="alert"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>{{.Error}}</p>{{end}}{{if .Flash}}<p class="msg ok toast" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>{{.Flash}}</p>{{end}}{{end}}
@@ -353,7 +408,74 @@ details.adv[open]>summary{color:var(--fg)}
 {{end}}
 {{template "foot" .}}{{end}}
 
-{{define "pill"}}{{if eq .State "up"}}<span class="pill up">All {{.Up}} up</span>{{else if eq .State "down"}}<span class="pill down">{{.Down}} down</span>{{else}}<span class="pill">Waiting for data</span>{{end}}{{end}}
+{{define "pill"}}{{if eq .State "up"}}<span class="pill up">All {{.Up}} up</span>{{else if eq .State "down"}}<span class="pill down">{{.Down}} down</span>{{else if eq .State "degraded"}}<span class="pill degraded">{{.Degraded}} degraded</span>{{else}}<span class="pill">Waiting for data</span>{{end}}{{end}}
+
+{{define "daybars"}}<div class="bars days" role="img" aria-label="Uptime per day, last 90 days">{{range .}}<span class="{{.Class}}" title="{{.Title}}"></span>{{end}}</div>{{end}}
+
+{{define "monitor"}}{{template "head" .}}{{$l := .Lang}}{{with .Mon2}}
+<div class="pagehead">
+  <div><p class="meta">{{.Group}}</p><h1><span class="dot {{.Status}}" aria-hidden="true"></span> {{.Name}} <span class="pill {{.Status}}">{{t $l .Status}}</span></h1>{{if .Target}}<p class="lead">{{.Target}}</p>{{end}}</div>
+  {{if and $.User $.User.Admin}}<div class="toolbar"><a class="btn ghost sm" href="/admin/monitors?id={{.ID}}&amp;back={{.Path}}" data-modal>Edit monitor</a></div>{{end}}
+</div>
+{{template "notices" $}}
+{{if .Error}}<p class="msg error">{{.Error}}</p>{{else if .Warn}}<p class="msg">{{.Warn}}</p>{{end}}
+<div class="kpis">
+  {{range .Uptimes}}<div class="card"><small>{{t $l "Uptime"}} · {{t $l (index . 0)}}</small><b>{{index . 1}}</b></div>{{end}}
+  {{with .Avg24}}<div class="card"><small>{{t $l "avg response (24h)"}}</small><b>{{.}}</b></div>{{end}}
+  {{with .P95}}<div class="card"><small>{{t $l "p95 response (24h)"}}</small><b>{{.}}</b></div>{{end}}
+  {{with .Cert}}<div class="card"><small>{{t $l "Certificate expires"}}</small><b style="font-size:15px">{{.}}</b></div>{{end}}
+  {{with .Domain}}<div class="card"><small>{{t $l "Domain expires"}}</small><b style="font-size:15px">{{.}}</b></div>{{end}}
+</div>
+<section class="group">
+  <div class="ghead"><h2>{{t $l "Response time"}}</h2><nav class="ranges" aria-label="Range">{{$c := .Chart}}{{$path := .Path}}{{range .Ranges}}<a href="{{$path}}?range={{.}}"{{if eq . $c.Range}} aria-current="true"{{end}}>{{.}}</a>{{end}}</nav></div>
+  <div class="card chartwrap">{{with .Chart}}
+    {{if .Empty}}<p class="meta">{{t $l "No data yet"}}</p>{{else}}
+    {{range .YLabels}}<span class="yl" style="top:calc(12px + {{.Pos}}px * 220 / 200)">{{.Text}}</span>{{end}}
+    <svg class="chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="Response time, {{.Title}}">
+      {{range .YLabels}}<line class="grid" x1="0" x2="1000" y1="{{.Pos}}" y2="{{.Pos}}"/>{{end}}
+      {{range .Fails}}<rect class="failr" x="{{.X}}" width="{{.W}}" y="0" height="200"/>{{end}}
+      {{if .Area}}<polygon class="area" points="{{.Area}}"/><polyline class="line" points="{{.Line}}"/>{{end}}
+      {{range .Points}}<circle class="pt" cx="{{.X}}" cy="{{.Y}}" r="6"><title>{{.Title}}</title></circle>{{end}}
+    </svg>
+    {{range .XLabels}}<span class="xl" style="left:calc(56px + (100% - 72px) * {{.Pos}} / 1000)">{{.Text}}</span>{{end}}
+    {{end}}{{end}}
+  </div>
+</section>
+<section class="group">
+  <div class="ghead"><h2>{{t $l "Last 90 days"}}</h2></div>
+  <div class="card pad">{{template "daybars" .Days}}<div class="axis"><span>{{t $l "90 days ago"}}</span><span>{{t $l "Today"}}</span></div></div>
+</section>
+<section class="group">
+  <div class="ghead"><h2>{{t $l "Status changes"}}</h2></div>
+  <div class="card">{{range .Changes}}<div class="row meta"><span class="pill {{.Status}}">{{t $l .Status}}</span> {{.Time}}{{with .Msg}} · {{.}}{{end}}</div>{{else}}<div class="row meta">{{t $l "No changes yet."}}</div>{{end}}</div>
+</section>
+{{if .Recent}}
+<section class="group">
+  <div class="ghead"><h2>Latest checks</h2><span class="meta">every {{.Interval}}</span></div>
+  <div class="card scroll"><table class="data"><tr><th>Time</th><th>Result</th><th>Response</th><th>Details</th></tr>
+  {{range .Recent}}<tr><td>{{.Time.UTC.Format "Jan 2 15:04:05"}}</td><td><span class="pill {{if not .Success}}down{{else if .Warn}}degraded{{else}}up{{end}}">{{if not .Success}}down{{else if .Warn}}degraded{{else}}up{{end}}</span></td><td>{{.Duration}}</td><td>{{.Error}}{{.Warn}}</td></tr>{{end}}
+  </table></div>
+</section>
+{{end}}
+{{end}}{{template "foot" .}}{{end}}
+
+{{define "report"}}{{template "head" .}}{{$l := .Lang}}
+<div class="pagehead">
+  <div><p class="meta"><a href="/d/{{.Dash.Slug}}">← {{.Dash.Title}}</a></p><h1>{{t $l "Monthly report"}}</h1><p class="lead">{{.Title}}</p></div>
+  <form class="toolbar" method="get" action="/d/{{.Dash.Slug}}/report">
+    <label class="meta" for="month">{{t $l "Month"}}</label>
+    <select id="month" name="month" data-submit>{{$m := .Month}}{{range .Months}}<option{{if eq . $m}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <noscript><button class="sm">Show</button></noscript>
+    <a class="btn ghost sm" href="/d/{{.Dash.Slug}}/report?month={{.Month}}&amp;format=csv" hx-boost="false">{{t $l "Download CSV"}}</a>
+  </form>
+</div>
+<div class="card scroll"><table class="data">
+  <tr><th>{{t $l "Group"}}</th><th>{{t $l "Monitor"}}</th><th>{{t $l "Uptime"}}</th><th>{{t $l "Downtime"}}</th><th>{{t $l "Incidents"}}</th><th>MTTR</th><th>MTBF</th></tr>
+  {{range .Report}}<tr><td>{{.Group}}</td><td>{{.Name}}</td><td>{{.Uptime}}</td><td>{{.Downtime}}</td><td>{{.Incidents}}</td><td>{{.MTTR}}</td><td>{{.MTBF}}</td></tr>
+  {{else}}<tr><td colspan="7" class="meta">{{t $l "No data for this period."}}</td></tr>{{end}}
+</table></div>
+<p class="meta" style="margin-top:8px">MTTR: mean time to recover. MTBF: mean time between failures. Times in UTC.</p>
+{{template "foot" .}}{{end}}
 
 {{define "dashboard"}}{{template "head" .}}
 <div class="pagehead">
@@ -367,19 +489,15 @@ details.adv[open]>summary{color:var(--fg)}
   </div>
 </div>
 {{template "msgs" .}}
-{{range .Notices}}
-<div class="card notice {{.State}}{{if .Maintenance}} maint{{end}}" role="status">
-  <h3>{{.Title}} <span class="pill {{.State}}">{{if eq .State "active"}}{{if .Maintenance}}maintenance now{{else}}ongoing{{end}}{{else}}{{.State}}{{end}}</span>{{if and $.User $.User.Admin}} <a class="meta" href="/admin/notices?id={{.ID}}&amp;back={{$.Path}}" data-modal>Edit</a>{{end}}</h3>
-  <span class="meta">{{if .Maintenance}}Planned maintenance{{else}}Incident{{end}} · {{.When}}</span>
-  {{if .Body}}<p>{{.Body}}</p>{{end}}
-</div>
-{{end}}
+{{template "notices" .}}
 {{with .Summary}}
 <div class="banner {{.State}}" role="status">
-  {{if eq .State "up"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><div class="tt">All systems operational</div><small>Every monitor passed its latest check.</small></div>
-  {{else if eq .State "down"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"/></svg></span><div><div class="tt">{{if eq .Down 1}}1 monitor is down{{else}}{{.Down}} monitors are down{{end}}</div><small>Failing monitors are listed below with their latest result.</small></div>
-  {{else}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="tt">Waiting for the first checks</div><small>Results appear within a minute.</small></div>{{end}}
-  {{if .Total}}<div class="counts"><div><b>{{.Up}}</b>up</div><div><b>{{.Down}}</b>down</div>{{if .Unknown}}<div><b>{{.Unknown}}</b>pending / paused</div>{{end}}</div>{{end}}
+  {{$l := $.Lang}}
+  {{if eq .State "up"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><div class="tt">{{t $l "All systems operational"}}</div><small>{{t $l "Every monitor passed its latest check."}}</small></div>
+  {{else if eq .State "down"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"/></svg></span><div><div class="tt">{{if eq .Down 1}}{{t $l "1 monitor is down"}}{{else}}{{tf $l "%d monitors are down" .Down}}{{end}}</div><small>{{t $l "Failing monitors are listed below with their latest result."}}</small></div>
+  {{else if eq .State "degraded"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"/></svg></span><div><div class="tt">{{t $l "Some monitors are degraded"}}</div><small>{{t $l "They work, but are slow or something expires soon."}}</small></div>
+  {{else}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="tt">{{t $l "Waiting for the first checks"}}</div><small>{{t $l "Results appear within a minute."}}</small></div>{{end}}
+  {{if .Total}}<div class="counts"><div><b>{{.Up}}</b>{{t $l "up"}}</div>{{if .Degraded}}<div><b>{{.Degraded}}</b>{{t $l "degraded"}}</div>{{end}}<div><b>{{.Down}}</b>{{t $l "down"}}</div>{{if .Unknown}}<div><b>{{.Unknown}}</b>{{t $l "pending / paused"}}</div>{{end}}</div>{{end}}
 </div>
 {{end}}
 {{range .Groups}}
@@ -395,23 +513,56 @@ details.adv[open]>summary{color:var(--fg)}
 <div class="card empty"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><b>Nothing is monitored here yet</b>
   {{if and .User .User.Admin}}Add a website, a TCP port or a cron job and it shows up here.<br><a class="btn" style="margin-top:16px" href="/admin/monitors?new&amp;group={{with .Dash.Groups}}{{index . 0}}{{end}}&amp;back={{.Path}}" data-modal>Add your first monitor</a>{{else}}Check back soon.{{end}}</div>
 {{end}}
-<p class="meta" style="margin-top:8px">Uptime covers the last 30 days (hover it for today and 7 days); average response time the last 100 checks; bars show the last 60. Hover a bar for details. <a href="/d/{{.Dash.Slug}}/feed.xml">Incident feed</a>{{with .Dash.Link}} · <a href="{{.}}" rel="noopener">Homepage</a>{{end}}</p>
+{{$l := .Lang}}
+{{if .Changes}}
+<section class="group">
+  <div class="ghead"><h2>{{t $l "Recent incidents"}}</h2></div>
+  <div class="card">{{range .Changes}}<div class="row meta"><span class="pill {{.Status}}">{{t $l .Status}}</span> <a href="/m/{{.Key}}">{{.Group}} / {{.Name}}</a> · {{.Time.UTC.Format "Jan 2 15:04 UTC"}}</div>{{end}}</div>
+</section>
+{{end}}
+{{if not .Embed}}
+<p class="meta" style="margin-top:8px">{{if eq $l "en"}}Uptime covers the last 30 days (hover it for today and 7 days); average response time the last 100 checks; bars show {{if .Dash.DailyBars}}the last 90 days{{else}}the last 60 checks{{end}}. Hover a bar for details. {{end}}<a href="/d/{{.Dash.Slug}}/feed.xml">{{t $l "Incident feed"}}</a> · <a href="/d/{{.Dash.Slug}}/report">{{t $l "Monthly report"}}</a>{{with .Dash.Link}} · <a href="{{.}}" rel="noopener">{{t $l "Homepage"}}</a>{{end}}</p>
+{{if and .Dash.Subscribe .Dash.Public .MailReady}}
+<form class="subform" method="post" action="/d/{{.Dash.Slug}}/subscribe" hx-boost="false">
+  <label for="sub-email"><b>{{t $l "Subscribe to updates"}}</b></label>
+  <input id="sub-email" type="email" name="email" required maxlength="254" placeholder="{{t $l "Your email"}}" autocomplete="email">
+  <button class="sm">{{t $l "Subscribe"}}</button>
+</form>
+{{end}}
+{{with .SubMsg}}<p class="msg ok" role="status">{{.}}</p>{{end}}
+{{end}}
 {{template "foot" .}}{{end}}
+
+{{define "notices"}}{{range .Notices}}
+{{if .Announce}}
+<div class="card notice announce {{.Level}}" role="status">
+  <h3>{{.Title}}{{if and $.User $.User.Admin}} <a class="meta" href="/admin/notices?id={{.ID}}&amp;back={{$.Path}}" data-modal>Edit</a>{{end}}</h3>
+  {{if .Body}}<p>{{.Body}}</p>{{end}}
+</div>
+{{else}}
+<div class="card notice {{.State}}{{if .Maintenance}} maint{{end}}" role="status">
+  <h3>{{.Title}} <span class="pill {{.State}}">{{if eq .State "active"}}{{if .Maintenance}}{{t $.Lang "maintenance now"}}{{else}}{{t $.Lang "ongoing"}}{{end}}{{else}}{{t $.Lang .State}}{{end}}</span>{{with .Progress}}{{if ne . "resolved"}} <span class="pill {{.}}">{{t $.Lang .}}</span>{{end}}{{end}}{{if and $.User $.User.Admin}} <a class="meta" href="/admin/notices?id={{.ID}}&amp;back={{$.Path}}" data-modal>Edit</a>{{end}}</h3>
+  <span class="meta">{{if .Maintenance}}{{t $.Lang "Planned maintenance"}}{{else}}{{t $.Lang "Incident"}}{{end}} · {{.When}}</span>
+  {{if .Body}}<p>{{.Body}}</p>{{end}}
+  {{template "timeline" .Timeline}}
+</div>
+{{end}}
+{{end}}{{end}}
 
 {{define "monrow"}}
 <div class="row">
   <div class="rhead">
     <span class="dot {{.Status}}" aria-hidden="true"></span>
     <div class="who">
-      <div class="nm">{{.Name}}<span class="pill {{.Status}}">{{.Status}}</span></div>
+      <div class="nm"><a href="/m/{{.Key}}">{{.Name}}</a><span class="pill {{.Status}}">{{t .Lang .Status}}</span>{{range .Tags}}<span class="chip" style="--h:{{hue .}}">{{.}}</span>{{end}}</div>
       {{if .Target}}<div class="tgt" title="{{.Target}}">{{.Target}}</div>{{end}}
     </div>
     <div class="stats">
       {{if .Uptime}}
         {{if .Spark}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{.Spark}}"/></svg>{{end}}
-        <div class="stat"><b>{{.Avg}}</b><small>avg response</small></div>
-        <div class="stat" title="{{.UptimeHelp}}"><b class="{{.Status}}">{{.Uptime}}</b><small>uptime 30d</small></div>
-      {{else}}<span class="meta">{{if .Paused}}Paused{{else}}No data yet{{end}}</span>{{end}}
+        <div class="stat"><b>{{.Avg}}</b><small>{{t .Lang "avg response"}}</small></div>
+        <div class="stat" title="{{.UptimeHelp}}"><b class="{{.Status}}">{{.Uptime}}</b><small>{{t .Lang "uptime 30d"}}</small></div>
+      {{else}}<span class="meta">{{if .Paused}}{{t .Lang "Paused"}}{{else}}{{t .Lang "No data yet"}}{{end}}</span>{{end}}
     </div>
     {{if .Manage}}
     <div class="menu" x-data="menu" x-on:click.outside="close()" x-on:keydown.escape="close()">
@@ -425,10 +576,14 @@ details.adv[open]>summary{color:var(--fg)}
     {{end}}
   </div>
   {{if .Bars}}
-  <div class="bars" role="img" aria-label="Recent check results">{{range .Bars}}<span class="{{if not .Title}}none{{else if not .OK}}fail{{end}}"{{with .Title}} title="{{.}}"{{end}}></span>{{end}}</div>
-  <div class="axis"><span>Older</span><span>Last check {{.Last}}</span></div>
+  <div class="bars" role="img" aria-label="Recent check results">{{range .Bars}}<span class="{{if not .Title}}none{{else if not .OK}}fail{{else if .Warn}}warn{{end}}"{{with .Title}} title="{{.}}"{{end}}></span>{{end}}</div>
+  <div class="axis"><span>{{t .Lang "Older"}}</span><span>{{t .Lang "Last check"}} {{.Last}}</span></div>
+  {{else if .Days}}
+  {{template "daybars" .Days}}
+  <div class="axis"><span>{{t .Lang "90 days ago"}}</span><span>{{t .Lang "Today"}}</span></div>
   {{end}}
-  {{if .Error}}<div class="err"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>{{.Error}}</span></div>{{end}}
+  {{if .Error}}<div class="err"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>{{.Error}}</span></div>
+  {{else if .Warn}}<div class="err warn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>{{.Warn}}</span></div>{{end}}
 </div>
 {{end}}
 
@@ -443,6 +598,7 @@ details.adv[open]>summary{color:var(--fg)}
     <label>Username or email <input name="username" autocomplete="username" required autofocus></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" required>{{if .MailReady}}<span class="hint"><a href="/forgot">Forgot your password?</a></span>{{end}}</label>
     <button class="block">Log in</button>
+    {{if .OIDC}}<a class="btn ghost block" href="/login/oidc?next={{.Next}}" hx-boost="false">Log in with {{.OIDC}}</a>{{end}}
   </form>
   {{if .CanRegister}}<p class="alt">No account? <a class="link" href="/register">Create one</a></p>{{end}}
 </div>
@@ -600,20 +756,26 @@ details.adv[open]>summary{color:var(--fg)}
 {{template "foot" .}}{{end}}
 
 {{define "monlist"}}
-<div class="bar-end"><span class="meta">Monitors belong to groups; dashboards show groups.</span><a class="btn" href="/admin/monitors?new" data-modal>+ Add monitor</a></div>
+<div class="bar-end"><span class="meta">{{with .Query}}Tagged <b>{{.}}</b> · <a href="/admin/monitors">show all</a>{{else}}Monitors belong to groups; dashboards show groups.{{end}}</span>
+  {{if .Managed}}<span class="tag" title="config.yaml has manage: true">managed by config.yaml</span>{{end}}<a class="btn" href="/admin/monitors?new" data-modal>+ Add monitor</a></div>
+{{if .Monitors}}<form id="bulk" method="post" class="actions bulk"><span class="meta">With the ticked monitors:</span>
+  <button class="ghost sm" name="action" value="bulk-pause">Pause</button><button class="ghost sm" name="action" value="bulk-resume">Resume</button>
+  <span class="confirm" x-data="menu" x-on:click.outside="close()"><button type="button" class="ghost sm" x-show="!open" x-on:click="toggle()">Delete</button><span class="confirm" x-show="open" x-cloak><button class="danger sm" name="action" value="bulk-delete">Delete ticked for good</button><button type="button" class="ghost sm" x-on:click="close()">Keep</button></span></span>
+</form>{{end}}
 {{range .Monitors}}
 <section class="group">
 <div class="ghead"><h2>{{.Name}}</h2><span class="meta">{{len .Endpoints}}</span></div>
 <div class="card scroll"><table>
   {{range .Endpoints}}
   <tr>
-    <td><span class="nm"><span class="dot {{.Status}}" aria-hidden="true"></span><a class="title" href="/admin/monitors?id={{.ID}}" data-modal>{{.Name}}</a></span></td>
+    <td><span class="nm"><input type="checkbox" name="ids" value="{{.ID}}" form="bulk" aria-label="Select {{.Name}}" class="pick"><span class="dot {{.Status}}" aria-hidden="true"></span><a class="title" href="/admin/monitors?id={{.ID}}" data-modal>{{.Name}}</a>{{range .Tags}}<a class="chip" style="--h:{{hue .}}" href="/admin/monitors?tag={{.}}" title="Show only {{.}}">{{.}}</a>{{end}}</span></td>
     <td><span class="tag">{{.Kind}}</span></td>
     <td class="hide-sm"><span class="meta" style="word-break:break-all">{{.Target}}</span></td>
     <td class="r meta" style="white-space:nowrap">{{if .Paused}}<span class="pill paused">paused</span>{{else if .Uptime}}{{.Uptime}}{{else}}–{{end}}{{if not .Alert}} <span class="tag" title="This monitor sends no alerts">no alerts</span>{{end}}</td>
     <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
       <input type="hidden" name="id" value="{{.ID}}">
       <a class="btn ghost sm" href="/admin/monitors?id={{.ID}}" data-modal>Edit</a>
+      <a class="btn ghost sm hide-sm" href="/admin/monitors?clone={{.ID}}" data-modal title="New monitor with the same settings">Duplicate</a>
       <button class="ghost sm" name="action" value="pause">{{if .Paused}}Resume{{else}}Pause{{end}}</button>
       {{template "delete"}}
     </form></td>
@@ -635,24 +797,52 @@ details.adv[open]>summary{color:var(--fg)}
   {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
   <div class="fields">
     <div class="full" style="display:grid;gap:6px"><span style="font-size:13px;font-weight:600">What should be checked?</span>
+      {{$k := .Kind}}
       <div class="seg" role="radiogroup" aria-label="Monitor type">
-        <label><input type="radio" name="kind" value="http" {{if eq .Kind "http"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Website / API</span></label>
-        <label><input type="radio" name="kind" value="tcp" {{if eq .Kind "tcp"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>TCP port</span></label>
-        <label><input type="radio" name="kind" value="dns" {{if eq .Kind "dns"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>DNS name</span></label>
-        <label><input type="radio" name="kind" value="push" {{if eq .Kind "push"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Cron job (push)</span></label>
+        <label><input type="radio" name="kind" value="http" {{if eq $k "http"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Website / API</span></label>
+        <label><input type="radio" name="kind" value="tcp" {{if eq $k "tcp"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>TCP port</span></label>
+        <label><input type="radio" name="kind" value="dns" {{if eq $k "dns"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>DNS name</span></label>
+        <label><input type="radio" name="kind" value="push" {{if eq $k "push"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Cron job (push)</span></label>
       </div>
+      <details class="morekinds"{{if not (has (list "http" "tcp" "dns" "push") $k)}} open{{end}}><summary class="hint">More types: ping, TLS, UDP, SSH, WebSocket, databases, Docker, groups, multi-step…</summary>
+      <div class="seg wrapseg" role="radiogroup" aria-label="More monitor types">
+        {{range (list "ping|Ping (ICMP)" "tls|TLS / certificate" "udp|UDP" "ssh|SSH" "ws|WebSocket" "redis|Redis" "postgres|PostgreSQL" "mysql|MySQL" "docker|Docker container" "group|Group of monitors" "steps|Multi-step HTTP")}}{{$v := split . "|"}}
+        <label><input type="radio" name="kind" value="{{index $v 0}}" {{if eq $k (index $v 0)}}checked{{end}}><span>{{index $v 1}}</span></label>{{end}}
+      </div></details>
     </div>
     <label class="full f-http">URL <input name="url" type="url" value="{{if eq .Kind "http"}}{{.Mon.URL}}{{end}}" placeholder="https://example.com/health" {{if not .Mon.ID}}autofocus{{end}}><span class="hint">Up when it answers with the expected status (200 by default).</span></label>
-    <label class="full f-dns">Host name <input name="hostname" value="{{if eq .Kind "dns"}}{{.Mon.Target}}{{end}}" placeholder="example.com"><span class="hint">Up when the name resolves to at least one address.</span></label>
-    <label class="full f-tcp">Host and port <input name="host" value="{{if eq .Kind "tcp"}}{{.Mon.Target}}{{end}}" placeholder="db.internal:5432"><span class="hint">Up when a connection can be opened.</span></label>
-    <label class="full f-push">How often does the job run? <input name="heartbeat" value="{{dur .Mon.Heartbeat}}" placeholder="25h"><span class="hint">Down when no report arrives within this time, e.g. 25h for a daily job.</span></label>
+    <label class="full f-addr"><span class="f-dns">Host name</span><span class="f-tcp f-tls f-udp f-ssh">Host and port</span><span class="f-ping">Host</span><span class="f-docker">Container name or ID</span><span class="f-group">Group to watch</span>
+      <input name="address" value="{{if has (list "tcp" "dns" "ping" "tls" "udp" "ssh" "docker" "group") .Kind}}{{addr .Mon.URL}}{{end}}" placeholder="host[:port]">
+      <span class="hint f-dns">Up when the name resolves (and, with a record type, has that record).</span><span class="hint f-tcp">Up when a connection can be opened, e.g. db.internal:5432.</span>
+      <span class="hint f-ping">Up when it answers ICMP echo. Needs <code>net.ipv4.ping_group_range</code> to include Upbeat's group (Docker's default does).</span>
+      <span class="hint f-tls">Port defaults to 443. Checks the handshake and the certificate's expiry.</span><span class="hint f-udp">Sends the payload below and waits for an answer.</span>
+      <span class="hint f-ssh">Port defaults to 22. Up when the server sends its SSH banner.</span><span class="hint f-docker">Up when the container runs (and is healthy, if it has a health check). Needs <code>docker_socket</code> in config.yaml.</span>
+      <span class="hint f-group">Up while that group's monitors are up.</span></label>
+    {{range (list "ws|wss://example.com/socket|Up when the WebSocket handshake succeeds." "redis|redis://:password@cache:6379|Up when PING answers PONG. rediss:// for TLS." "postgres|postgres://user:password@db:5432/app|Up when the server accepts the connection." "mysql|mysql://user:password@db:3306|Up when the server greets and accepts the login.")}}{{$v := split . "|"}}
+    <label class="full f-{{index $v 0}}">URL <input name="url_{{index $v 0}}" value="{{if eq $.Kind (index $v 0)}}{{$.Mon.URL}}{{end}}" placeholder="{{index $v 1}}" spellcheck="false" autocomplete="off"><span class="hint">{{index $v 2}}</span></label>{{end}}
+    <label class="f-dns">Record type <select name="dns_type">{{$t := .Mon.DNSType}}<option value="">Any address</option>{{range (list "A" "AAAA" "CNAME" "MX" "NS" "TXT")}}<option {{if eq . $t}}selected{{end}}>{{.}}</option>{{end}}</select><span class="hint">Add a rule like <code>body contains 10.0.0.1</code> under Advanced to check the answer.</span></label>
+    <label class="f-tls">STARTTLS <select name="starttls">{{$t := .Mon.StartTLS}}<option value="">No: TLS from the start</option>{{range (list "smtp" "imap" "pop3" "ftp")}}<option {{if eq . $t}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label class="f-udp">Payload <input name="payload" value="{{if eq .Kind "udp"}}{{.Mon.Body}}{{end}}" placeholder="ping or hex:0a0b"><span class="hint">Text, or bytes as <code>hex:…</code></span></label>
+    <label class="f-udp">Answer must contain <input name="udp_expect" value="{{if eq .Kind "udp"}}{{.Mon.BodyContains}}{{end}}"><span class="hint">Optional</span></label>
+    <label class="f-group">Up while at least <input name="min_up" type="number" min="0" value="{{.Mon.MinUp}}"><span class="hint">monitors are up. 0 = all of them</span></label>
+    <label class="full f-steps">Steps <textarea name="steps" rows="9" spellcheck="false" placeholder="- name: login
+  method: POST
+  url: https://api.example.com/login
+  extract: {token: token}
+- name: profile
+  url: https://api.example.com/me
+  headers: 'Authorization: Bearer ${token}'
+  assert: [json:id exists]">{{if eq .Kind "steps"}}{{yaml .Mon.Steps}}{{end}}</textarea><span class="hint">Requests run in order; values from <code>extract</code> (a JSON path, or <code>header:Name</code>) fill <code>${name}</code> in later steps. Up when every step passes.</span></label>
+    <label class="f-push">How often does the job run? <input name="heartbeat" value="{{dur .Mon.Heartbeat}}" placeholder="25h"><span class="hint">Down when no report arrives within this time, e.g. 25h for a daily job.</span></label>
+    <label class="f-push">Longest run <input name="max_runtime" value="{{if eq .Kind "push"}}{{dur .Mon.MaxResponseTime}}{{end}}" placeholder="30m"><span class="hint">With <code>/start</code> pings: down when a run takes longer. Optional</span></label>
     <label>Name <input name="name" value="{{.Mon.Name}}" placeholder="Defaults to the host name"></label>
     <label>Group <select name="group">{{$g := or .Mon.Group "General"}}{{range .AllGroups}}<option {{if eq . $g}}selected{{end}}>{{.}}</option>{{end}}<option value="__new">+ New group…</option></select><span class="hint">Dashboards show monitors by group.</span></label>
     <label class="f-newgroup">New group name <input name="new_group" placeholder="Production"></label>
     {{if .PushURL}}<div class="full f-push" style="gap:4px"><span style="font-size:13px;font-weight:600">Report from your job</span>
 <pre>curl -fsS -X POST -H "Authorization: Bearer {{.Mon.Token}}" \
   "{{.PushURL}}?success=true&amp;duration=12s"</pre>
-<span class="hint">On failure send <code>success=false&amp;error=what-went-wrong</code>. GET works too, for tools that can't POST. Gatus-compatible.</span></div>{{end}}
+<span class="hint">On failure send <code>success=false&amp;error=what-went-wrong</code>, or the job's <code>exit_code=$?</code>. Call the same URL with <code>/start</code> instead of <code>/external</code> when the job begins, to measure run time and catch runs that never finish. GET works too, for tools that can't POST. Gatus-compatible.</span></div>{{end}}
+    <label class="full">Tags <input name="tags" value="{{join .Mon.Tags ", "}}" placeholder="prod, eu, customer-facing"><span class="hint">Comma separated. Filter the list and dashboards by tag.</span></label>
     <div class="full" style="display:grid;gap:6px">
       <label class="check"><input type="checkbox" name="alert" value="1" {{if .Mon.Alert}}checked{{end}}> Alert me when it goes down and when it recovers</label>
       {{if not .Notifiers}}<p class="hint" style="margin:0 0 0 28px">No notification channels yet, so alerts only go to the log. <a href="/admin/notifications?new">Add a channel</a></p>
@@ -664,14 +854,34 @@ details.adv[open]>summary{color:var(--fg)}
       <div class="fields" style="margin-top:16px">
         <label class="f-probe">Check every <input name="interval" value="{{dur .Mon.Interval}}" placeholder="1m"></label>
         <label class="f-probe">Timeout <input name="timeout" value="{{dur .Mon.Timeout}}" placeholder="10s"></label>
-        <label class="f-probe">Max response time <input name="max_response_time" value="{{dur .Mon.MaxResponseTime}}" placeholder="2s"><span class="hint">Slower counts as down. Optional.</span></label>
+        <label class="f-probe">Max response time <input name="max_response_time" value="{{if ne .Kind "push"}}{{dur .Mon.MaxResponseTime}}{{end}}" placeholder="2s"><span class="hint">Slower counts as down (or degraded, below). Optional.</span></label>
+        <label class="f-probe">Retry every <input name="retry_interval" value="{{dur .Mon.RetryInterval}}" placeholder="20s"><span class="hint">Check this often after a failure, until it alerts. Empty = as usual</span></label>
+        <label class="f-probe">Domain expiry warning <input name="domain_days" type="number" min="0" value="{{.Mon.DomainDays}}"><span class="hint">Warn when the domain registration ends within this many days (RDAP). 0 = off</span></label>
+        <label class="f-probe">IP version <select name="ip_version">{{$v := .Mon.IPVersion}}<option value="0">Either</option><option value="4" {{if eq $v 4}}selected{{end}}>IPv4 only</option><option value="6" {{if eq $v 6}}selected{{end}}>IPv6 only</option></select></label>
+        <label class="f-probe">DNS server <input name="resolver" value="{{.Mon.Resolver}}" placeholder="1.1.1.1:53"><span class="hint">Empty = the system's</span></label>
+        <label class="full f-probe">Rules <textarea name="assert" rows="3" spellcheck="false" placeholder="json:status == ok
+header:Content-Type contains json
+response_time < 800ms">{{join .Mon.Assert "\n"}}</textarea><span class="hint">One per line: <code>status</code>, <code>body</code>, <code>json:path.to[0].x</code>, <code>header:Name</code>, <code>response_time</code> or <code>cert_days</code>, then <code>== != &lt; &lt;= &gt; &gt;= contains !contains matches !matches exists !exists</code> and a value. With "degraded" below ticked, failed <code>response_time</code> and <code>cert_days</code> rules only make it degraded.</span></label>
+        <div class="f-probe full" style="gap:10px;align-content:start">
+          <label class="check"><input type="checkbox" name="degrade" value="1" {{if .Mon.Degrade}}checked{{end}}> Slow responses and expiring certificates or domains make it <b>degraded</b>, not down</label>
+          <label class="check"><input type="checkbox" name="invert" value="1" {{if .Mon.Invert}}checked{{end}}> Upside down: up when the check fails</label>
+        </div>
+        <label class="f-probe">Check from <input name="regions" value="{{join .Mon.Regions ", "}}" placeholder="local, eu, us"><span class="hint">Probe regions (see <a href="/admin/api">API</a>). Empty = this server only</span></label>
+        <label class="f-probe">Down when failing in <input name="quorum" type="number" min="0" value="{{.Mon.Quorum}}"><span class="hint">regions or more. 0 = 1</span></label>
         <label class="f-http">Expected status <input name="status" value="{{status .Mon.Status}}" pattern="[1-5]([0-9][0-9]|xx)" placeholder="200"><span class="hint">A code, or a class like 2xx</span></label>
         <label class="f-http">Method <select name="method">{{$m := or .Mon.Method "GET"}}{{range (list "GET" "HEAD" "POST" "PUT" "PATCH" "DELETE" "OPTIONS")}}<option {{if eq . $m}}selected{{end}}>{{.}}</option>{{end}}</select></label>
         <label class="f-http">Body must contain <input name="body_contains" value="{{.Mon.BodyContains}}" placeholder="ok"><span class="hint">Optional</span></label>
         <label class="f-http">Body must not contain <input name="body_excludes" value="{{.Mon.BodyExcludes}}" placeholder="error"><span class="hint">Optional</span></label>
         <label class="f-http full">Request headers <textarea name="headers" placeholder="Authorization: Bearer …" spellcheck="false">{{.Mon.Headers}}</textarea><span class="hint">One <code>Name: value</code> per line. Optional</span></label>
         <label class="f-http full">Request body <textarea name="body" spellcheck="false">{{.Mon.Body}}</textarea><span class="hint">Sent with POST, PUT or PATCH. Set Content-Type above. Optional</span></label>
-        <label class="f-http">Certificate warning <input name="cert_days" type="number" min="0" value="{{.Mon.CertDays}}"><span class="hint">Down when the TLS certificate expires within this many days. 0 = off</span></label>
+        <label class="f-http f-tls">Certificate warning <input name="cert_days" type="number" min="0" value="{{.Mon.CertDays}}"><span class="hint">Down when the TLS certificate expires within this many days. 0 = off</span></label>
+        <label class="f-http f-steps">Proxy <input name="proxy" value="{{.Mon.Proxy}}" placeholder="socks5://proxy:1080" autocomplete="off"><span class="hint">http, https or socks5. Optional</span></label>
+        <label class="f-http f-steps full">Client certificate (mutual TLS) <textarea name="client_cert" rows="2" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{.Mon.ClientCert}}</textarea></label>
+        <label class="f-http f-steps full">Client key <textarea name="client_key" rows="2" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----" autocomplete="off">{{.Mon.ClientKey}}</textarea></label>
+        <label class="f-http f-steps">OAuth token URL <input name="oauth_token_url" value="{{with .Mon.OAuth}}{{.TokenURL}}{{end}}" placeholder="https://auth.example.com/oauth/token"><span class="hint">Client-credentials grant; the token is sent as a bearer. Optional</span></label>
+        <label class="f-http f-steps">OAuth client ID <input name="oauth_client_id" value="{{with .Mon.OAuth}}{{.ClientID}}{{end}}" autocomplete="off"></label>
+        <label class="f-http f-steps">OAuth client secret <input name="oauth_client_secret" type="password" value="{{with .Mon.OAuth}}{{.ClientSecret}}{{end}}" autocomplete="off"></label>
+        <label class="f-http f-steps">OAuth scopes <input name="oauth_scopes" value="{{with .Mon.OAuth}}{{.Scopes}}{{end}}" placeholder="read:status"></label>
         <div class="f-http" style="gap:10px;align-content:start">
           <label class="check"><input type="checkbox" name="no_redirects" value="1" {{if .Mon.NoRedirects}}checked{{end}}> Don't follow redirects</label>
           <label class="check"><input type="checkbox" name="insecure" value="1" {{if .Mon.Insecure}}checked{{end}}> Skip certificate verification</label>
@@ -680,6 +890,11 @@ details.adv[open]>summary{color:var(--fg)}
         <label class="f-alert">Alert after failures in a row <input name="failure_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.FailureThreshold}}{{else}}3{{end}}"></label>
         <label class="f-alert">Recovered after successes in a row <input name="success_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.SuccessThreshold}}{{else}}2{{end}}"></label>
         <label class="f-alert">Remind every <input name="remind" value="{{with .Mon.Alert}}{{dur .Remind}}{{end}}" placeholder="1h"><span class="hint">Repeat the alert while it stays down. Empty = once</span></label>
+        <label class="f-alert full">Alert note <textarea name="alert_description" rows="2" maxlength="500" placeholder="Runbook: https://wiki/…">{{with .Mon.Alert}}{{.Description}}{{end}}</textarea><span class="hint">Added to every alert for this monitor. Optional</span></label>
+        <div class="f-alert full" style="gap:10px">
+          <label class="check"><input type="checkbox" name="no_resolved" value="1" {{if and .Mon.Alert .Mon.Alert.NoResolved}}checked{{end}}> Don't send "recovered" alerts</label>
+          <label class="check"><input type="checkbox" name="on_degraded" value="1" {{if and .Mon.Alert .Mon.Alert.OnDegraded}}checked{{end}}> Also alert when it stays degraded</label>
+        </div>
         <label class="check full"><input type="checkbox" name="paused" value="1" {{if .Mon.Paused}}checked{{end}}> Paused (no checks, no alerts)</label>
       </div>
     </details>
@@ -731,7 +946,20 @@ details.adv[open]>summary{color:var(--fg)}
       {{range .AllGroups}}<label class="check"><input type="checkbox" name="groups" value="{{.}}" {{if has $sel .}}checked{{end}}> {{.}}</label>
       {{else}}<span class="meta">No groups yet. Add monitors first.</span>{{end}}</div>
     </div>
+    <label class="full">Only monitors tagged <input name="tags" value="{{join .Dash.Tags ", "}}" placeholder="customer-facing"><span class="hint">Comma separated, any of them. Empty = no tag filter</span></label>
     <label class="check full"><input type="checkbox" name="public" value="1" {{if .Dash.Public}}checked{{end}}> Public: anyone with the link can see it (error details stay hidden)</label>
+    <details class="adv full">
+      <summary>Appearance, domain and subscriptions</summary>
+      <div class="fields" style="margin-top:16px">
+        <label class="check full"><input type="checkbox" name="daily_bars" value="1" {{if .Dash.DailyBars}}checked{{end}}> Bars show 90 days of uptime instead of the last 60 checks</label>
+        <label class="check full"><input type="checkbox" name="subscribe" value="1" {{if .Dash.Subscribe}}checked{{end}}> Visitors may subscribe to email updates (public pages, needs email set up in Settings)</label>
+        <label class="check full"><input type="checkbox" name="embed" value="1" {{if .Dash.Embed}}checked{{end}}> Other sites may embed it in a frame (add <code>?embed</code> to hide the header)</label>
+        <label>Custom domain <input name="domain" value="{{.Dash.Domain}}" placeholder="status.example.com" pattern="[a-z0-9.\-]+"><span class="hint">Point the name at this server; it then shows this page at its root. See the README for automatic HTTPS.</span></label>
+        <label>Language <select name="lang">{{$l := .Dash.Lang}}<option value="">The visitor's browser</option>{{range (list "en|English" "de|Deutsch" "fr|Français" "es|Español")}}{{$v := split . "|"}}<option value="{{index $v 0}}" {{if eq $l (index $v 0)}}selected{{end}}>{{index $v 1}}</option>{{end}}</select></label>
+        <label class="full">Footer <textarea name="footer" rows="2" maxlength="2000" placeholder="© Example Inc. · [Support](https://example.com/support)">{{.Dash.Footer}}</textarea><span class="hint"><code>[text](https://link)</code>, <code>**bold**</code> and <code>*italic*</code> work</span></label>
+        <label class="full">Custom CSS <textarea name="css" rows="4" spellcheck="false" placeholder=":root{--accent:#0a7}">{{.Dash.CSS}}</textarea><span class="hint">Loaded after the built-in styles. Colors are variables like <code>--accent</code>, <code>--bg</code>, <code>--ok</code>, <code>--fail</code>.</span></label>
+      </div>
+    </details>
   </div>
   <div class="formfoot"><button>Save dashboard</button><a class="btn ghost" href="{{or .Back "/admin/dashboards"}}" data-cancel>Cancel</a></div>
 </form>
@@ -743,7 +971,7 @@ details.adv[open]>summary{color:var(--fg)}
 <div class="card scroll"><table>
   {{range .Notifiers}}
   <tr>
-    <td><a class="title" href="/admin/notifications?id={{.ID}}" data-modal>{{.Name}}</a></td>
+    <td><a class="title" href="/admin/notifications?id={{.ID}}" data-modal>{{.Name}}</a>{{if .Default}} <span class="tag" title="Ticked for new monitors">default</span>{{end}}</td>
     <td><span class="tag">{{.Type}}</span></td>
     <td>{{if .Disabled}}<span class="pill">disabled</span>
       {{else if .LastError}}<span class="pill down">failed {{ago .LastSent}}</span><span class="meta nerr" title="{{.LastError}}">{{.LastError}}</span>
@@ -772,6 +1000,9 @@ details.adv[open]>summary{color:var(--fg)}
     <label class="full nf nf-url">URL <input name="url" type="url" value="{{.Notif.URL}}" autocomplete="off"></label>
     <label class="nf nf-token">Token <input name="token" value="{{.Notif.Token}}" autocomplete="off"></label>
     <label class="nf nf-to">Recipient <input name="to" value="{{.Notif.To}}" autocomplete="off"></label>
+    <label class="nf nf-from">Sender <input name="from" value="{{.Notif.From}}" autocomplete="off"></label>
+    <label class="full nf nf-tpl">Body template <textarea name="template" spellcheck="false" placeholder='{"text": {{"{{"}}json .Text{{"}}"}}}'>{{.Notif.Template}}</textarea><span class="hint">Optional. A Go template for the JSON body, for services with their own format (Teams, Google Chat, …). Fields: <code>.Group .Name .Status .Error .Title .Text .Description .Down .Test</code>; <code>{{"{{"}}json .Text{{"}}"}}</code> quotes a value, <code>{{"{{"}}now{{"}}"}}</code> is the time.</span></label>
+    <label class="check full"><input type="checkbox" name="default" value="1" {{if .Notif.Default}}checked{{end}}> Tick this channel for new monitors</label>
     <label class="check full"><input type="checkbox" name="disabled" value="1" {{if .Notif.Disabled}}checked{{end}}> Disabled</label>
   </div>
   <div class="formfoot"><button>Save channel</button><button class="ghost" name="action" value="savetest">Save &amp; send test</button><a class="btn ghost" href="/admin/notifications" data-cancel>Cancel</a></div>
@@ -843,18 +1074,18 @@ details.adv[open]>summary{color:var(--fg)}
 
 {{define "noticelist"}}
 <div class="bar-end"><span class="meta">Shown on the dashboards that show one of their groups. Monitors send no alerts during maintenance.</span>
-  <span class="actions"><a class="btn ghost" href="/admin/notices?new&amp;kind=maintenance" data-modal>+ Schedule maintenance</a><a class="btn" href="/admin/notices?new" data-modal>+ Report incident</a></span></div>
+  <span class="actions"><a class="btn ghost" href="/admin/notices?new&amp;kind=announcement" data-modal>+ Announcement</a><a class="btn ghost" href="/admin/notices?new&amp;kind=maintenance" data-modal>+ Schedule maintenance</a><a class="btn" href="/admin/notices?new" data-modal>+ Report incident</a></span></div>
 {{if .Notices}}
 <div class="card scroll"><table>
   {{range .Notices}}
   <tr>
     <td><a class="title" href="/admin/notices?id={{.ID}}" data-modal>{{.Title}}</a><span class="meta" style="display:block">{{.When}}</span></td>
     <td><span class="tag">{{.Kind}}</span></td>
-    <td><span class="pill {{.State}}">{{.State}}</span></td>
+    <td><span class="pill {{.State}}">{{.State}}</span>{{with .Progress}} <span class="pill {{.}}">{{.}}</span>{{end}}</td>
     <td class="hide-sm meta">{{with .Groups}}{{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}every group{{end}}</td>
     <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
       <input type="hidden" name="id" value="{{.ID}}">
-      {{if eq .State "active"}}<button class="ghost sm" name="action" value="resolve">{{if .Maintenance}}End now{{else}}Resolve{{end}}</button>{{end}}
+      {{if and (eq .State "active") (not .Repeat)}}<button class="ghost sm" name="action" value="resolve">{{if .Maintenance}}End now{{else if .Announce}}Remove{{else}}Resolve{{end}}</button>{{end}}
       <a class="btn ghost sm" href="/admin/notices?id={{.ID}}" data-modal>Edit</a>
       {{template "delete"}}
     </form></td>
@@ -865,19 +1096,28 @@ details.adv[open]>summary{color:var(--fg)}
 {{end}}
 
 {{define "noticeform"}}
+{{$tz := .Notice.TZ}}
 <form class="card pad" method="post" action="/admin/notices">
-  <h3 style="margin-bottom:18px">{{if .Notice.ID}}Edit {{.Notice.Kind}}{{else if .Notice.Maintenance}}Schedule maintenance{{else}}Report an incident{{end}}</h3>
+  <h3 style="margin-bottom:18px">{{if .Notice.ID}}Edit {{.Notice.Kind}}{{else if .Notice.Maintenance}}Schedule maintenance{{else if .Notice.Announce}}New announcement{{else}}Report an incident{{end}}</h3>
   <input type="hidden" name="id" value="{{.Notice.ID}}">
   {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
   <div class="fields">
     <div class="full seg" role="radiogroup" aria-label="Kind">
-      <label><input type="radio" name="kind" value="incident" {{if not .Notice.Maintenance}}checked{{end}}><span>Incident</span></label>
+      <label><input type="radio" name="kind" value="incident" {{if and (not .Notice.Maintenance) (not .Notice.Announce)}}checked{{end}}><span>Incident</span></label>
       <label><input type="radio" name="kind" value="maintenance" {{if .Notice.Maintenance}}checked{{end}}><span>Maintenance</span></label>
+      <label><input type="radio" name="kind" value="announcement" {{if .Notice.Announce}}checked{{end}}><span>Announcement</span></label>
     </div>
     <label class="full">Title <input name="title" value="{{.Notice.Title}}" required placeholder="Login is slow"></label>
-    <label class="full">Details <textarea name="body" placeholder="What happened, what you're doing, when to expect an update.">{{.Notice.Body}}</textarea><span class="hint">Edit it to post updates. Optional</span></label>
-    <label>Start (UTC) <input name="start" type="datetime-local" value="{{dt .Notice.Start}}"><span class="hint">Empty = now</span></label>
-    <label>End (UTC) <input name="end" type="datetime-local" value="{{dt .Notice.End}}"><span class="hint">Incidents: empty until resolved. Required for maintenance.</span></label>
+    <label class="full">Details <textarea name="body" placeholder="What happened, what you're doing, when to expect an update.">{{.Notice.Body}}</textarea><span class="hint">Optional. Incidents can post timeline updates after saving.</span></label>
+    <label class="f-ann">Style <select name="level"><option value="info">Information</option><option value="warning" {{if eq .Notice.Level "warning"}}selected{{end}}>Warning</option></select></label>
+    <label class="f-maint">Repeats <select name="repeat" id="repeat"><option value="">Once</option><option value="daily" {{if eq .Notice.Repeat "daily"}}selected{{end}}>Every day</option><option value="weekly" {{if eq .Notice.Repeat "weekly"}}selected{{end}}>Every week</option></select></label>
+    <label class="f-rec">Each window lasts <input name="length" value="{{dur .Notice.Length}}" placeholder="2h"></label>
+    <label class="f-rec">Time zone <input name="tz" value="{{.Notice.TZ}}" placeholder="UTC" list="tzs"><span class="hint">Windows follow this zone's clock, daylight saving included. Dates below are in it too.</span></label>
+    <datalist id="tzs"><option>UTC</option><option>Europe/London</option><option>Europe/Berlin</option><option>Europe/Paris</option><option>America/New_York</option><option>America/Chicago</option><option>America/Los_Angeles</option><option>Asia/Tokyo</option><option>Asia/Singapore</option><option>Australia/Sydney</option></datalist>
+    <div class="full f-weekly" style="gap:6px"><span style="font-size:13px;font-weight:600">On</span><div class="actions">{{$days := .Notice.Days}}
+      {{range $i, $d := (list "Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")}}<label class="check"><input type="checkbox" name="days" value="{{$i}}" {{if hasDay $days $i}}checked{{end}}> {{$d}}</label>{{end}}</div></div>
+    <label>Start{{if not $tz}} (UTC){{end}} <input name="start" type="datetime-local" value="{{dtin .Notice.Start $tz}}"><span class="hint">Empty = now. Recurring: the first window.</span></label>
+    <label>End{{if not $tz}} (UTC){{end}} <input name="end" type="datetime-local" value="{{dtin .Notice.End $tz}}"><span class="hint">Incidents: empty until resolved. Maintenance: required, or "repeat until" when recurring.</span></label>
     <div class="full" style="display:grid;gap:6px"><span style="font-size:13px;font-weight:600">Affects</span>
       <div class="seg" role="radiogroup" aria-label="Affects">
         <label><input type="radio" name="scope" value="all" {{if not .Notice.Groups}}checked{{end}}><span>Every group</span></label>
@@ -891,19 +1131,38 @@ details.adv[open]>summary{color:var(--fg)}
   <div class="formfoot"><button>Save</button><a class="btn ghost" href="{{or .Back "/admin/notices"}}" data-cancel>Cancel</a>
     {{if .Notice.ID}}<span style="margin-left:auto">{{template "delete"}}</span>{{end}}</div>
 </form>
+{{if and .Notice.ID (eq .Notice.Kind "incident")}}
+<form class="card pad" method="post" action="/admin/notices" style="margin-top:16px">
+  <h3 style="margin-bottom:14px">Post an update</h3>
+  <input type="hidden" name="id" value="{{.Notice.ID}}"><input type="hidden" name="action" value="update">
+  {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+  <div class="fields">
+    <label>Status <select name="status">{{$p := or .Notice.Progress "investigating"}}{{range (list "investigating" "identified" "monitoring" "resolved")}}<option {{if eq . $p}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label class="full">Update <textarea name="update" required placeholder="We found the cause and are rolling out a fix."></textarea><span class="hint">Shown on the dashboard and in the feed; subscribers get an email.</span></label>
+  </div>
+  <div class="formfoot"><button>Post update</button></div>
+  {{template "timeline" .Notice.Updates}}
+</form>
 {{end}}
+{{end}}
+
+{{define "timeline"}}{{if .}}<ol class="timeline">{{range .}}<li><span class="pill {{.Status}}">{{.Status}}</span> <span class="meta">{{.Time.UTC.Format "Jan 2 15:04 UTC"}}</span><p>{{.Text}}</p></li>{{end}}</ol>{{end}}{{end}}
 
 {{define "api"}}
 {{if .NewToken}}<div class="card pad" style="margin-bottom:24px"><h3>New token</h3><p class="hint" style="margin:0 0 10px">Copy it now: it is not shown again.</p><pre class="key">{{.NewToken}}</pre></div>{{end}}
 <div class="card pad" style="margin-bottom:24px">
   <h3>API tokens</h3>
-  <p class="hint" style="margin:0 0 14px">Send as <code>Authorization: Bearer &lt;token&gt;</code>. A token can read and replace the whole configuration (<code>GET</code>/<code>PUT {{.Base}}/api/v1/config</code>) and scrape <code>{{.Base}}/metrics</code> (Prometheus). Treat it like an admin password.</p>
+  <p class="hint" style="margin:0 0 14px">Send as <code>Authorization: Bearer &lt;token&gt;</code>. <b>Write</b> tokens manage everything: <code>{{.Base}}/api/v1/monitors</code>, <code>…/notifiers</code>, <code>…/dashboards</code>, <code>…/notices</code> (GET, POST, PUT, DELETE) and the whole configuration (<code>GET</code>/<code>PUT …/api/v1/config</code>); treat them like an admin password. <b>Read</b> tokens can only list (without secrets) and scrape <code>{{.Base}}/metrics</code>. <b>Probe</b> tokens let a remote <code>upbeat -probe {{.Base}}</code> check monitors from its region.</p>
+  {{if .Managed}}<p class="msg">Monitors, dashboards and alert channels come from config.yaml (<code>manage: true</code>): the API and these pages can pause monitors and post notices, but not change them.</p>{{end}}
   {{if .Tokens}}<div class="scroll"><table style="margin-bottom:14px">
-    {{range .Tokens}}<tr><td><b>{{.Name}}</b></td><td class="meta">made {{ago .Created}}</td><td class="meta">{{if .Used.IsZero}}never used{{else}}used {{ago .Used}}{{end}}</td>
+    {{range .Tokens}}<tr><td><b>{{.Name}}</b> <span class="tag">{{or .Scope "write"}}{{with .Region}} · {{.}}{{end}}</span></td><td class="meta">made {{ago .Created}}</td><td class="meta">{{if .Used.IsZero}}never used{{else}}used {{ago .Used}}{{end}}</td>
       <td class="r"><form method="post" class="actions" style="justify-content:flex-end"><input type="hidden" name="id" value="{{.ID}}"><button class="danger sm" name="action" value="revoke">Revoke</button></form></td></tr>{{end}}
   </table></div>{{end}}
   <form method="post" class="inline"><input type="hidden" name="action" value="token">
-    <label>Name <input name="name" required placeholder="terraform"></label><button>Create token</button></form>
+    <label>Name <input name="name" required placeholder="terraform"></label>
+    <label>Access <select name="scope"><option value="write">Write: manage everything</option><option value="read">Read only</option><option value="probe">Probe: check from a region</option></select></label>
+    <label class="f-region">Region <input name="region" pattern="[a-z0-9][a-z0-9\-]*" placeholder="eu-west"></label>
+    <button>Create token</button></form>
 </div>
 <div class="card pad" style="margin-bottom:24px">
   <h3>Backup and restore</h3>
@@ -915,6 +1174,7 @@ details.adv[open]>summary{color:var(--fg)}
 </div>
 <div class="card pad">
   <h3>Recent changes</h3>
+  <form method="get" class="inline" style="margin-bottom:10px"><label>Filter <input name="q" value="{{.Query}}" placeholder="user or action"></label><button class="ghost sm">Filter</button></form>
   {{if .Audit}}<div class="scroll"><table>{{range .Audit}}<tr><td class="meta" style="white-space:nowrap">{{ago .Time}}</td><td><b>{{.User}}</b></td><td>{{.Action}}</td></tr>{{end}}</table></div>
   {{else}}<p class="hint" style="margin:0">Nothing yet.</p>{{end}}
 </div>

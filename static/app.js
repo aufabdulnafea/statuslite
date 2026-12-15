@@ -55,6 +55,29 @@ document.addEventListener('htmx:afterSettle', (e) => {
     if (detail.boosted && detail.requestConfig?.verb === 'get')
         scrollTo(0, 0); // a new page starts at the top
 });
+// Live dashboards: the server says when a monitor changes state, and the page reloads at the next quiet moment.
+// Polling (data-refresh) stays as the fallback when the stream can't connect.
+let live = null;
+const connect = () => {
+    const url = document.querySelector('[data-live]')?.dataset.live || '';
+    if (live && live.url.endsWith(url) && url)
+        return;
+    live?.close();
+    live = null;
+    if (!url || !('EventSource' in window))
+        return;
+    live = new EventSource(url);
+    live.addEventListener('change', () => { if (document.querySelector('[data-refresh]'))
+        due = Date.now(); }); // not when auto-refresh is off
+};
+connect();
+document.addEventListener('htmx:afterSettle', connect);
+// A select marked data-submit sends its form when changed.
+document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches('select[data-submit]'))
+        t.form?.requestSubmit();
+});
 setInterval(() => {
     const busy = document.hidden || modal()?.open || document.querySelector('[aria-expanded=true]') ||
         document.activeElement?.matches('input,select,textarea');
