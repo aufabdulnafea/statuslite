@@ -1,0 +1,5 @@
+.env
+/statuslite
+/data/
+*.tmp
+state.json

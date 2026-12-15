@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!*.go
+!ui.html
+!static
+!staticcheck.conf

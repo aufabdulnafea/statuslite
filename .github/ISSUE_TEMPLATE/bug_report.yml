@@ -1,0 +1,27 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Add an HTTP monitor for …\n2. …"
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag or commit, e.g. ghcr.io/…/statuslite:1.2.0
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker compose logs app`. Remove tokens and hostnames you don't want to share.
+      render: text

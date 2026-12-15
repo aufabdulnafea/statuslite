@@ -1,0 +1,42 @@
+# Contributing
+
+Thanks for helping! Bug reports, fixes and small focused features are welcome.
+
+## Before you start
+
+- **Bugs**: open an issue with steps to reproduce. Small fixes can go straight to a pull request.
+- **Features**: open an issue first. statuslite tries to stay small, so the question is often whether a feature belongs here at all. Asking first saves you wasted work.
+- **Security issues**: don't open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Development
+
+You need Go 1.26+ (or only Docker).
+
+```sh
+go run . -config config/config.yaml   # http://localhost:8080
+go test -race ./...
+docker build --target test .          # what CI runs: gofmt, vet, staticcheck, govulncheck, tests
+```
+
+Where things live:
+
+| File | What |
+|---|---|
+| `main.go` | flags, startup, shutdown |
+| `config.go` | config file, monitor validation |
+| `monitor.go` | scheduler, checks, alert state, data file |
+| `notify.go` | alert channels |
+| `web.go` | routes, auth, sessions, push API |
+| `admin.go` | admin forms |
+| `ui.html` | every page, as one `html/template` file |
+| `static/` | vendored htmx and Alpine (CSP build), plus `app.js` |
+
+## Guidelines
+
+- Keep dependencies to a minimum: currently `x/crypto` and `yaml.v3`. A new one needs a good reason.
+- No inline scripts and no CDNs: the Content Security Policy must stay strict.
+- Add a test for every bug fix and every new behaviour. Run `gofmt`.
+- Error messages are shown to users, so write them as plain sentences.
+- One topic per pull request. Describe what changed and why, and add a screenshot for UI changes.
+
+By contributing, you agree that your work is licensed under the [MIT License](LICENSE).

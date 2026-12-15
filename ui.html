@@ -1,0 +1,679 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Refresh}}<noscript><meta http-equiv="refresh" content="{{.Refresh}}"></noscript>{{end}}
+<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"...","swap":true}],"historyCacheSize":0,"refreshOnHistoryMiss":true,"allowEval":false,"scrollIntoViewOnBoost":false}'>
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+<script src="/static/alpine.min.js" defer></script>
+<title>{{.Title}} · {{.Site}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--fg:#16181d;--muted:#667085;--card:#fff;--line:#e4e7ec;--soft:#f0f2f5;--hover:#eaedf1;
+--accent:#4f46e5;--accent-h:#4338ca;--accent-fg:#fff;--accent-bg:#eef0ff;
+--ok:#16a34a;--ok-bg:#e8f7ee;--fail:#dc2626;--fail-bg:#fdeceb;--warn:#d97706;--warn-bg:#fdf3e2;--unk:#98a2b3;--none:#e4e7ec;
+--r:12px;--shadow:0 1px 2px rgba(16,24,40,.05);--pop:0 12px 32px rgba(16,24,40,.14),0 2px 6px rgba(16,24,40,.06)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0e11;--fg:#eceef2;--muted:#959cab;--card:#15171b;--line:#262930;--soft:#1c1e23;--hover:#23262c;
+--accent:#6366f1;--accent-h:#7c7ff5;--accent-fg:#fff;--accent-bg:#1f2140;
+--ok:#22c55e;--ok-bg:#10291a;--fail:#f05252;--fail-bg:#351416;--warn:#f59e0b;--warn-bg:#33240b;--unk:#6b7280;--none:#24272d;
+--shadow:none;--pop:0 12px 32px rgba(0,0,0,.5)}}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+body{margin:0;font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+a{color:inherit}
+a.link,.lead a,.meta a,.hint a{color:var(--accent);text-decoration:none;font-weight:500}a.link:hover,.lead a:hover,.meta a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+/* header */
+header.top{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:saturate(1.4) blur(10px)}
+header.top .wrap{display:flex;align-items:center;gap:12px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;text-decoration:none;margin-right:auto;letter-spacing:-.01em}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}
+nav.main{display:flex;align-items:center;gap:6px;font-size:14px}
+nav.main .nl{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:500}
+nav.main .nl:hover{background:var(--soft);color:var(--fg)}
+nav.main .nl[aria-current]{color:var(--fg);background:var(--soft)}
+nav.main .sep{width:1px;height:22px;background:var(--line);margin:0 6px}
+.ico{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[x-cloak]{display:none!important}
+/* dropdown menus (Alpine "menu") */
+.menu{position:relative}
+.menu .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop);padding:6px;display:grid;gap:2px}
+.menu .pop .mi{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:6px;background:none;color:var(--fg);font:inherit;font-size:14px;font-weight:500;text-decoration:none;cursor:pointer;text-align:left;justify-content:flex-start;min-height:0}
+.menu .pop .mi:hover{background:var(--soft)}
+.menu .pop .mi[aria-current]{color:var(--accent)}
+.menu .pop .mi .chk{margin-left:auto;color:var(--accent)}
+.menu .pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.menu .pop .who{padding:8px 10px 6px;font-size:13px;color:var(--muted)}.menu .pop .who b{display:block;color:var(--fg);font-size:14px}
+.userbtn{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-weight:600;font-size:14px}
+.userbtn:hover,.userbtn[aria-expanded=true]{background:var(--soft);border-color:var(--line)}
+.avatar{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent);font-size:13px;font-weight:700;text-transform:uppercase}
+.caret{width:14px;height:14px;color:var(--muted)}
+.role{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px;line-height:18px}
+/* layout & type */
+main{padding:36px 0 56px;flex:1}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px;letter-spacing:-.02em;font-weight:700}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;font-weight:650}
+h3{font-size:17px;margin:0 0 4px;letter-spacing:-.01em}
+.lead{color:var(--muted);margin:0 0 24px}
+.meta{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.pad{padding:24px}
+.pagehead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.pagehead .lead{margin:0}
+/* refresh toolbar */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-right:4px;font-variant-numeric:tabular-nums}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 2s ease-out infinite}
+.live.off i{background:var(--unk);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:40;pointer-events:none}
+.progress span{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;animation:fill linear forwards;transform:scaleX(0);opacity:.7}
+@keyframes fill{to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.progress,.live i,dialog.modal[open],body::before{animation:none!important}.progress{display:none}}
+/* status banner */
+.banner{display:flex;align-items:center;gap:16px;padding:20px 22px;border-radius:var(--r);margin:0 0 28px;border:1px solid transparent}
+.banner .tt{font-weight:650;font-size:18px;letter-spacing:-.01em}
+.banner small{display:block;font-weight:400;font-size:13.5px;color:var(--muted);margin-top:2px}
+.banner.up{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}.banner.up .tt{color:var(--ok)}
+.banner.down{background:var(--fail-bg);border-color:color-mix(in srgb,var(--fail) 25%,transparent)}.banner.down .tt{color:var(--fail)}
+.banner.unknown{background:var(--soft);border-color:var(--line)}
+.banner .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+.banner .ic .ico{width:22px;height:22px;stroke-width:2.5}
+.banner.up .ic{background:var(--ok)}.banner.down .ic{background:var(--fail)}.banner.unknown .ic{background:var(--unk)}
+.banner .counts{margin-left:auto;display:flex;gap:22px;text-align:right}
+.banner .counts div{font-size:12px;color:var(--muted)}.banner .counts b{display:block;font-size:20px;color:var(--fg);font-variant-numeric:tabular-nums;line-height:1.2}
+/* groups & monitor rows */
+.group{margin-bottom:28px}
+.ghead{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.ghead .meta{font-size:12px}
+.row{padding:16px 20px;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.rhead{display:flex;align-items:center;gap:14px}
+.who{min-width:0;flex:1}
+.nm{display:flex;align-items:center;gap:8px;font-weight:650;flex-wrap:wrap}
+.tgt{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--unk);flex:none}
+.dot.up{background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}.dot.down{background:var(--fail);box-shadow:0 0 0 4px var(--fail-bg);animation:pulse-f 1.6s ease-out infinite}.dot.paused{background:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+@keyframes pulse-f{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--fail) 60%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+.stats{display:flex;align-items:center;gap:22px;font-variant-numeric:tabular-nums;flex:none}
+.stat{text-align:right;line-height:1.25}.stat b{display:block;font-size:15px;font-weight:650}.stat small{font-size:11.5px;color:var(--muted)}
+.stat b.up{color:var(--ok)}.stat b.down{color:var(--fail)}
+svg.spark{width:110px;height:30px;display:block}svg.spark polyline{fill:none;stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke;opacity:.8}
+.bars{display:grid;grid-template-columns:repeat(60,1fr);gap:2px;margin-top:14px;height:30px}
+.bars span{border-radius:3px;background:var(--ok);transition:transform .1s,opacity .1s}
+.bars span:hover{transform:scaleY(1.15);opacity:.8}
+.bars .fail{background:var(--fail)}.bars .none{background:var(--none)}.bars .none:hover{transform:none;opacity:1}
+.axis{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px}
+.err{display:flex;gap:8px;align-items:flex-start;color:var(--fail);background:var(--fail-bg);font-size:13px;margin-top:12px;padding:8px 12px;border-radius:8px;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err .ico{margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:1px 10px;background:var(--soft);color:var(--muted);white-space:nowrap;line-height:20px}
+.nm .pill{text-transform:capitalize}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.up{background:var(--ok-bg);color:var(--ok)}.pill.down{background:var(--fail-bg);color:var(--fail)}.pill.paused{background:var(--warn-bg);color:var(--warn)}
+.tag{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
+/* dashboard list */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+a.dcard{display:flex;flex-direction:column;padding:20px 22px;text-decoration:none;transition:border-color .15s,transform .15s,box-shadow .15s}
+a.dcard:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));transform:translateY(-2px);box-shadow:var(--pop)}
+a.dcard .t{font-weight:650;font-size:17px;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+a.dcard p{margin:0 0 18px;color:var(--muted);font-size:14px;flex:1}
+a.dcard .foot{display:flex;justify-content:space-between;align-items:center}
+a.dcard .go{color:var(--muted);font-size:13px}a.dcard:hover .go{color:var(--accent)}
+/* forms */
+form{margin:0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;align-items:start}
+.full{grid-column:1/-1}
+label{display:grid;gap:6px;font-size:13px;font-weight:600;align-content:start}
+label .hint,.hint{font-weight:400;color:var(--muted);font-size:12.5px}
+input,select,textarea{font:inherit;font-weight:400;font-size:14.5px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:100%;transition:border-color .15s,box-shadow .15s}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--muted) 45%,var(--line))}
+input:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+input:user-invalid{border-color:var(--fail)}
+/* one look for every select: same chevron as the menus, and a styled list where the browser allows it */
+select{appearance:none;cursor:pointer;padding-right:38px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23889' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/16px}
+@supports (appearance:base-select){
+  select,::picker(select){appearance:base-select}
+  select::picker-icon{display:none}
+  ::picker(select){border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);box-shadow:var(--pop);padding:6px;margin-top:6px}
+  option{padding:8px 10px;border-radius:6px;font-size:14px;font-weight:500}
+  option:hover,option:focus-visible{background:var(--soft);outline:0}
+  option:checked{color:var(--accent)}
+  option::checkmark{order:1;margin-left:auto}
+}
+label.check{display:flex;align-items:center;gap:10px;font-weight:500;font-size:14px;cursor:pointer}
+label.check input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.btn,button{font:inherit;font-size:14px;font-weight:600;line-height:20px;min-height:40px;padding:9px 16px;border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:var(--accent-fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover,button:hover{background:var(--accent-h);border-color:var(--accent-h)}
+.btn.ghost,button.ghost{background:var(--card);color:var(--fg);border-color:var(--line)}
+.btn.ghost:hover,button.ghost:hover{background:var(--soft);border-color:var(--line)}
+button.danger{background:var(--fail);border-color:var(--fail);color:#fff}button.danger:hover{filter:brightness(.92)}
+.sm{padding:5px 11px!important;font-size:13px!important;min-height:32px}
+.block{width:100%}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.formfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:24px -24px -24px;padding:16px 24px;border-top:1px solid var(--line);background:var(--soft);border-radius:0 0 var(--r) var(--r)}
+.bar-end{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 18px;flex-wrap:wrap}
+.seg{justify-self:start;display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:3px;background:var(--soft);gap:2px;flex-wrap:wrap}
+.seg label{display:block;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px}
+.seg span{display:block;padding:6px 16px;font-weight:500;border-radius:6px;color:var(--muted)}
+.seg input:checked+span{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}.seg input:focus-visible+span{outline:2px solid var(--accent)}
+.f-http,.f-tcp,.f-push,.f-probe,.f-alert,.f-newgroup,.f-groups{display:none}
+form:has(option[value=__new]:checked) .f-newgroup,form:has(input[name=scope][value=some]:checked) .f-groups{display:grid}
+form:has(input[name=kind][value=http]:checked) :is(.f-http,.f-probe),
+form:has(input[name=kind][value=tcp]:checked) :is(.f-tcp,.f-probe),
+form:has(input[name=kind][value=push]:checked) .f-push,
+form:has(input[name=alert]:checked) .f-alert{display:grid}
+.nf,.th{display:none}
+form:has(#ntype option[value=ntfy]:checked) :is(.nf-url,.nf-token,.t-ntfy),
+form:has(#ntype option[value=telegram]:checked) :is(.nf-token,.nf-to,.t-telegram),
+form:has(#ntype option[value=discord]:checked) :is(.nf-url,.t-discord),
+form:has(#ntype option[value=slack]:checked) :is(.nf-url,.t-slack),
+form:has(#ntype option[value=gotify]:checked) :is(.nf-url,.nf-token,.t-gotify),
+form:has(#ntype option[value=pushover]:checked) :is(.nf-token,.nf-to,.t-pushover),
+form:has(#ntype option[value=webhook]:checked) :is(.nf-url,.nf-token,.t-webhook){display:grid}
+.section{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:20px}
+.section>.st{font-size:13px;font-weight:650}
+.msg{display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:8px;margin:0 0 18px;font-size:14px;font-weight:500;border:1px solid transparent}
+.msg.error{background:var(--fail-bg);color:var(--fail);border-color:color-mix(in srgb,var(--fail) 25%,transparent)}
+.msg.ok{background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.confirm{display:inline-flex;gap:8px}
+/* forms open in a dialog over the page */
+dialog.modal{border:0;padding:0;background:none;color:inherit;width:min(720px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain}
+dialog.modal::backdrop{background:rgba(13,14,17,.5);backdrop-filter:blur(3px)}
+dialog.modal[open]{animation:rise .18s ease-out}dialog.modal[open]::backdrop{animation:fade .18s ease-out}
+dialog.modal .card{box-shadow:var(--pop)}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.98)}}@keyframes fade{from{opacity:0}}
+/* htmx request in flight */
+body:has(.htmx-request)::before{content:"";position:fixed;left:0;right:0;top:0;height:2px;z-index:60;background:var(--accent);transform-origin:left;animation:load 1s ease-out infinite}
+@keyframes load{from{transform:scaleX(0)}to{transform:scaleX(1);opacity:.3}}
+form.htmx-request button{opacity:.7;cursor:progress}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:10px 18px;border-bottom:1px solid var(--line);background:var(--soft)}
+th:first-child{border-top-left-radius:var(--r)}th:last-child{border-top-right-radius:var(--r)}
+td{padding:13px 18px;border-top:1px solid var(--line);vertical-align:middle}
+tr:first-child td{border-top:0}
+tbody tr:hover td,table:not(:has(th)) tr:hover td{background:color-mix(in srgb,var(--soft) 60%,transparent)}
+td.r,th.r{text-align:right}
+td a.title{text-decoration:none;font-weight:600}td a.title:hover{color:var(--accent)}
+.scroll{overflow-x:auto}
+td .nm{flex-wrap:nowrap;white-space:nowrap}td .actions{flex-wrap:nowrap}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--soft);padding:2px 6px;border-radius:4px;word-break:break-all}
+pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--soft);border:1px solid var(--line);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:4px 0 0;white-space:pre-wrap;word-break:break-all}
+/* admin tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 28px;overflow-x:auto;overflow-y:hidden}
+.tabs a{display:flex;align-items:center;gap:8px;padding:10px 14px;text-decoration:none;color:var(--muted);font-weight:550;font-size:14px;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--fg)}.tabs a[aria-current]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs .n{font-size:11.5px;font-weight:600;background:var(--soft);border-radius:999px;padding:0 7px;color:var(--muted)}
+/* auth */
+.auth{max-width:400px;margin:24px auto 0}
+.auth .mark{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent);margin:0 auto 18px}
+.auth .mark .ico{width:22px;height:22px}
+.auth h1{text-align:center;font-size:24px}
+.auth .lead{text-align:center;margin-bottom:24px}
+.auth form{display:grid;gap:16px}
+.auth .alt{text-align:center;margin:18px 0 0;font-size:14px;color:var(--muted)}
+.empty{padding:48px 24px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:6px}
+.empty .ico{width:28px;height:28px;margin-bottom:10px;color:var(--unk)}
+footer{padding:24px 0 32px;color:var(--muted);font-size:12.5px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;margin:0;box-shadow:var(--pop);background:var(--card);animation:toast 4.5s ease forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,10px)}8%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;visibility:hidden}}
+.iconbtn{display:grid;place-items:center;width:32px;height:32px;min-height:0;padding:0;border-radius:8px;background:none;color:var(--muted);border:1px solid transparent}
+.iconbtn:hover,.iconbtn[aria-expanded=true]{background:var(--soft);color:var(--fg);border-color:var(--line)}
+.row .menu .pop{min-width:180px}
+.gadd{margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;padding:2px 8px;border-radius:6px}.gadd:hover{background:var(--accent-bg)}
+details.adv{border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+details.adv>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted)}details.adv>summary:hover{color:var(--fg)}
+details.adv[open]>summary{color:var(--fg)}
+@media (max-width:720px){
+  .toolbar .lbl{display:none}
+  .wrap{padding:0 16px}main{padding:24px 0 40px}h1{font-size:23px}
+  svg.spark,.hide-sm,.nl .lbl,.userbtn .uname{display:none}
+  .stats{gap:14px}.banner{flex-wrap:wrap}.banner .counts{margin-left:0;width:100%;justify-content:flex-start;text-align:left}
+  .bars{grid-template-columns:repeat(30,1fr)}.bars span:nth-child(-n+30){display:none}
+  .row{padding:14px 16px}
+  /* toolbar: status line, then one row of equal-height buttons, primary action on the right */
+  .pagehead .toolbar{width:100%}.toolbar .toolbar{display:contents}.live{flex-basis:100%}
+  .toolbar :has(>.lbl){width:32px;padding:0!important}
+  .pagehead .toolbar>.btn:not(.ghost){margin-left:auto}
+  .banner .ic+div{flex:1;min-width:0}
+  /* monitor rows: name gets the full width, stats go underneath */
+  .rhead{flex-wrap:wrap;row-gap:10px}.rhead .stats{order:1;flex-basis:100%;padding-left:24px}.stat{text-align:left}
+  .seg{display:flex;width:100%}.seg label{flex:1}.seg span{text-align:center;padding:6px 8px}
+  .pad{padding:20px}.formfoot{margin:20px -20px -20px;padding:14px 20px}
+  .bar-end>.btn{margin-left:auto}
+  /* admin tables become stacked rows: details on top, actions below */
+  .scroll tbody{display:block}
+  .scroll tr{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid var(--line)}
+  .scroll tr:first-child,.scroll tr:has(th)+tr{border-top:0}.scroll tr:has(th){display:none}
+  .scroll td{padding:0;border:0;background:none!important}.scroll td:empty{display:none}
+  .scroll td:first-child{flex:1;min-width:0}.scroll td:last-child{flex-basis:100%}
+  .scroll .actions{justify-content:flex-start!important;flex-wrap:wrap}
+}
+</style>
+</head>
+<body hx-boost="true">
+{{if .Refresh}}<div class="progress" aria-hidden="true"><span style="animation-duration:{{.Refresh}}s"></span></div>{{end}}
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><i></i>{{.Site}}</a>
+  <nav class="main" aria-label="Main">
+    {{if .User}}
+      <a class="nl" href="/" {{if or (eq .Path "/") (prefix .Path "/d/")}}aria-current="page"{{end}}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="lbl">Dashboards</span></a>
+      {{if .User.Admin}}<a class="nl" href="/admin/monitors" {{if prefix .Path "/admin"}}aria-current="page"{{end}}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">Manage</span></a>{{end}}
+      <span class="sep" aria-hidden="true"></span>
+      <div class="menu" x-data="menu" x-on:click.outside="close()" x-on:keydown.escape="close()">
+        <button type="button" class="userbtn" x-on:click="toggle()" x-bind:aria-expanded="open" aria-haspopup="true" aria-label="Account menu for {{.User.Name}}"><span class="avatar" aria-hidden="true">{{slice .User.Name 0 1}}</span><span class="uname">{{.User.Name}}</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="pop" x-show="open" x-transition x-cloak>
+          <div class="who"><b>{{.User.Name}}</b>{{if .User.Admin}}Administrator{{else}}Viewer{{end}}</div>
+          <hr>
+          <a class="mi" href="/account"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Account &amp; password</a>
+          <form method="post" action="/logout"><button class="mi"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Log out</button></form>
+        </div>
+      </div>
+    {{else}}
+      <a class="btn ghost sm" href="/login">Log in</a>
+      {{if .CanRegister}}<a class="btn sm" href="/register">Sign up</a>{{end}}
+    {{end}}
+  </nav>
+</div></header>
+<main{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}><div class="wrap">
+{{end}}
+
+{{define "foot"}}</div></main>
+<dialog class="modal" id="modal" aria-label="Edit"><div id="modal-body" hx-target="this" hx-select="#form" hx-swap="innerHTML ignoreTitle:true" hx-push-url="false"></div></dialog>
+<footer>Powered by statuslite</footer>
+</body></html>{{end}}
+
+{{define "msgs"}}{{if .Error}}<p class="msg error" role="alert"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>{{.Error}}</p>{{end}}{{if .Flash}}<p class="msg ok toast" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>{{.Flash}}</p>{{end}}{{end}}
+
+{{define "refresh"}}
+<div class="toolbar">
+  <span class="live{{if not .Refresh}} off{{end}}"><i aria-hidden="true"></i>Updated {{.Updated}}</span>
+  <div class="menu" x-data="menu" x-on:click.outside="close()" x-on:keydown.escape="close()">
+    <button type="button" class="ghost sm" x-on:click="toggle()" x-bind:aria-expanded="open" aria-haspopup="true" aria-label="Auto-refresh interval"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg>{{if .Refresh}}Every {{secs .Refresh}}{{else}}Auto-refresh off{{end}}<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="pop" style="min-width:190px" x-show="open" x-transition x-cloak>
+      <div class="who">Auto-refresh</div>
+      {{$r := .Refresh}}{{$p := .Path}}
+      <a class="mi" href="{{$p}}?refresh=10" {{if eq $r 10}}aria-current="true"{{end}}>Every 10s{{if eq $r 10}}<span class="chk">✓</span>{{end}}</a>
+      <a class="mi" href="{{$p}}?refresh=30" {{if eq $r 30}}aria-current="true"{{end}}>Every 30s{{if eq $r 30}}<span class="chk">✓</span>{{end}}</a>
+      <a class="mi" href="{{$p}}?refresh=60" {{if eq $r 60}}aria-current="true"{{end}}>Every minute{{if eq $r 60}}<span class="chk">✓</span>{{end}}</a>
+      <a class="mi" href="{{$p}}?refresh=300" {{if eq $r 300}}aria-current="true"{{end}}>Every 5 minutes{{if eq $r 300}}<span class="chk">✓</span>{{end}}</a>
+      <hr>
+      <a class="mi" href="{{$p}}?refresh=0" {{if eq $r 0}}aria-current="true"{{end}}>Off{{if eq $r 0}}<span class="chk">✓</span>{{end}}</a>
+    </div>
+  </div>
+  <a class="btn ghost sm" href="{{.Path}}" title="Reload now"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5"/></svg><span class="lbl">Refresh</span></a>
+</div>
+{{end}}
+
+{{define "error"}}{{template "head" .}}
+<div class="auth"><div class="card pad" style="text-align:center">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div>
+  <h1>{{.Title}}</h1>
+  <p class="lead">{{.Error}}</p>
+  <a class="btn ghost" href="/">Back to dashboards</a>
+</div></div>
+{{template "foot" .}}{{end}}
+
+{{define "index"}}{{template "head" .}}
+<div class="pagehead">
+  <div><h1>Dashboards</h1><p class="lead">Live status of monitored services.</p></div>
+  <div class="toolbar">{{template "refresh" .}}{{if and .User .User.Admin}}<a class="btn sm" href="/admin/dashboards?new" data-modal><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New dashboard</a>{{end}}</div>
+</div>
+{{if .Dashboards}}
+<div class="grid">
+{{range .Dashboards}}
+  <a class="card dcard" href="/d/{{.Slug}}">
+    <div class="t">{{.Title}}{{if not .Public}}<span class="tag">private</span>{{end}}</div>
+    <p>{{if .Description}}{{.Description}}{{else}}{{.Summary.Total}} monitor{{if ne .Summary.Total 1}}s{{end}}{{end}}</p>
+    <div class="foot">{{template "pill" .Summary}}<span class="go">Open →</span></div>
+  </a>
+{{end}}
+</div>
+{{else}}
+<div class="card empty"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><b>No dashboards yet</b>
+  {{if .User}}{{if .User.Admin}}<a class="btn" href="/admin/dashboards?new" style="margin-top:14px" data-modal>Create a dashboard</a>{{else}}Ask an administrator to create one.{{end}}{{else}}<a class="link" href="/login">Log in</a> to see private dashboards.{{end}}
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "pill"}}{{if eq .State "up"}}<span class="pill up">All {{.Up}} up</span>{{else if eq .State "down"}}<span class="pill down">{{.Down}} down</span>{{else}}<span class="pill">Waiting for data</span>{{end}}{{end}}
+
+{{define "dashboard"}}{{template "head" .}}
+<div class="pagehead">
+  <div><h1>{{.Title}}</h1>{{if .Description}}<p class="lead">{{.Description}}</p>{{end}}</div>
+  <div class="toolbar">
+    {{template "refresh" .}}
+    {{if and .User .User.Admin}}
+    <a class="btn ghost sm" href="/admin/dashboards?id={{.Dash.Slug}}&amp;back={{.Path}}" data-modal title="Edit title, visibility and groups"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="lbl">Edit dashboard</span></a>
+    <a class="btn sm" href="/admin/monitors?new&amp;group={{with .Dash.Groups}}{{index . 0}}{{end}}&amp;back={{.Path}}" data-modal><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add monitor</a>
+    {{end}}
+  </div>
+</div>
+{{template "msgs" .}}
+{{with .Summary}}
+<div class="banner {{.State}}" role="status">
+  {{if eq .State "up"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><div class="tt">All systems operational</div><small>Every monitor passed its latest check.</small></div>
+  {{else if eq .State "down"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"/></svg></span><div><div class="tt">{{if eq .Down 1}}1 monitor is down{{else}}{{.Down}} monitors are down{{end}}</div><small>Failing monitors are listed below with their latest result.</small></div>
+  {{else}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="tt">Waiting for the first checks</div><small>Results appear within a minute.</small></div>{{end}}
+  {{if .Total}}<div class="counts"><div><b>{{.Up}}</b>up</div><div><b>{{.Down}}</b>down</div>{{if .Unknown}}<div><b>{{.Unknown}}</b>pending / paused</div>{{end}}</div>{{end}}
+</div>
+{{end}}
+{{range .Groups}}
+<section class="group">
+  <div class="ghead"><h2>{{.Name}}</h2><span class="meta">{{len .Endpoints}} monitor{{if ne (len .Endpoints) 1}}s{{end}}</span>{{if .Down}}<span class="pill down">{{.Down}} down</span>{{end}}
+    {{if and $.User $.User.Admin}}<a class="gadd" href="/admin/monitors?new&amp;group={{.Name}}&amp;back={{$.Path}}" data-modal>+ Add to {{.Name}}</a>{{end}}</div>
+  <div class="card">
+    {{range .Endpoints}}{{template "monrow" .}}
+    {{else}}<div class="row meta">No monitors in this group.</div>{{end}}
+  </div>
+</section>
+{{else}}
+<div class="card empty"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><b>Nothing is monitored here yet</b>
+  {{if and .User .User.Admin}}Add a website, a TCP port or a cron job and it shows up here.<br><a class="btn" style="margin-top:16px" href="/admin/monitors?new&amp;group={{with .Dash.Groups}}{{index . 0}}{{end}}&amp;back={{.Path}}" data-modal>Add your first monitor</a>{{else}}Check back soon.{{end}}</div>
+{{end}}
+<p class="meta" style="margin-top:8px">Uptime and average response time cover the last 100 checks; bars show the last 60. Hover a bar for details.</p>
+{{template "foot" .}}{{end}}
+
+{{define "monrow"}}
+<div class="row">
+  <div class="rhead">
+    <span class="dot {{.Status}}" aria-hidden="true"></span>
+    <div class="who">
+      <div class="nm">{{.Name}}<span class="pill {{.Status}}">{{.Status}}</span></div>
+      {{if .Target}}<div class="tgt" title="{{.Target}}">{{.Target}}</div>{{end}}
+    </div>
+    <div class="stats">
+      {{if .Uptime}}
+        {{if .Spark}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{.Spark}}"/></svg>{{end}}
+        <div class="stat"><b>{{.Avg}}</b><small>avg response</small></div>
+        <div class="stat"><b class="{{.Status}}">{{.Uptime}}</b><small>uptime</small></div>
+      {{else}}<span class="meta">{{if .Paused}}Paused{{else}}No data yet{{end}}</span>{{end}}
+    </div>
+    {{if .Manage}}
+    <div class="menu" x-data="menu" x-on:click.outside="close()" x-on:keydown.escape="close()">
+      <button type="button" class="iconbtn" x-on:click="toggle()" x-bind:aria-expanded="open" aria-haspopup="true" aria-label="Actions for {{.Name}}" title="Actions"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button>
+      <form class="pop" method="post" action="/admin/monitors" x-show="open" x-transition x-cloak>
+        <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{.Manage}}">
+        <a class="mi" href="/admin/monitors?id={{.ID}}&amp;back={{.Manage}}" data-modal><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit</a>
+        <button class="mi" name="action" value="pause">{{if .Paused}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 14 8-14 8z"/></svg>Resume checks{{else}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>Pause checks{{end}}</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  {{if .Bars}}
+  <div class="bars" role="img" aria-label="Recent check results">{{range .Bars}}<span class="{{if not .Title}}none{{else if not .OK}}fail{{end}}"{{with .Title}} title="{{.}}"{{end}}></span>{{end}}</div>
+  <div class="axis"><span>Older</span><span>Last check {{.Last}}</span></div>
+  {{end}}
+  {{if .Error}}<div class="err"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>{{.Error}}</span></div>{{end}}
+</div>
+{{end}}
+
+{{define "login"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <h1>Welcome back</h1>
+  <p class="lead">Log in to see private dashboards and error details.</p>
+  <form class="card pad" method="post" action="/login">
+    {{template "msgs" .}}
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label>Username <input name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="block">Log in</button>
+  </form>
+  {{if .CanRegister}}<p class="alt">No account? <a class="link" href="/register">Create one</a></p>{{end}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "register"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+  <h1>{{.Title}}</h1>
+  <p class="lead">{{if .Setup}}Create the administrator account. You'll manage monitors, dashboards, alerts and users. Registration stays closed for everyone else unless you open it.{{else}}An account lets you view private dashboards.{{end}}</p>
+  <form class="card pad" method="post" action="/register">
+    {{template "msgs" .}}
+    <label>Username <input name="username" autocomplete="username" required autofocus pattern="[A-Za-z0-9_.\-]{2,32}" title="2–32 letters, digits, dots, dashes or underscores"></label>
+    <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">At least 8 characters.</span></label>
+    <label>Repeat password <input name="password2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+    <button class="block">{{if .Setup}}Create admin account{{else}}Create account{{end}}</button>
+  </form>
+  {{if not .Setup}}<p class="alt">Already have an account? <a class="link" href="/login">Log in</a></p>{{end}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "account"}}{{template "head" .}}
+<div class="auth">
+  <div class="mark"><span class="avatar" style="width:44px;height:44px;font-size:18px;border-radius:12px">{{slice .User.Name 0 1}}</span></div>
+  <h1>{{.User.Name}}</h1>
+  <p class="lead">{{if .User.Admin}}Administrator{{else}}Viewer{{end}} account</p>
+  <form class="card pad" method="post" action="/account">
+    {{template "msgs" .}}
+    <div><h3>Change password</h3><p class="hint" style="margin:0">You stay logged in on this device.</p></div>
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password <input name="new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">At least 8 characters.</span></label>
+    <label>Repeat new password <input name="new2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+    <button class="block">Change password</button>
+  </form>
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "delete"}}<span class="confirm" x-data="menu" x-on:click.outside="close()" x-on:keydown.escape="close()"><button type="button" class="ghost sm" x-show="!open" x-on:click="toggle()" x-bind:aria-expanded="open">Delete</button><span class="confirm" x-show="open" x-cloak><button class="danger sm" name="action" value="delete" formnovalidate>Delete for good</button><button type="button" class="ghost sm" x-on:click="close()">Keep</button></span></span>{{end}}
+
+{{define "admin"}}{{template "head" .}}
+<div class="pagehead"><div><h1>Manage</h1><p class="lead">What is watched, who sees it, and where alerts go.</p></div></div>
+<nav class="tabs" aria-label="Admin">
+  <a href="/admin/monitors" {{if eq .Section "monitors"}}aria-current="page"{{end}}>Monitors</a>
+  <a href="/admin/dashboards" {{if eq .Section "dashboards"}}aria-current="page"{{end}}>Dashboards<span class="n">{{len .Dashboards}}</span></a>
+  <a href="/admin/notifications" {{if eq .Section "notifications"}}aria-current="page"{{end}}>Notifications<span class="n">{{len .Notifiers}}</span></a>
+  <a href="/admin/users" {{if eq .Section "users"}}aria-current="page"{{end}}>Users<span class="n">{{len .Users}}</span></a>
+  <a href="/admin/settings" {{if eq .Section "settings"}}aria-current="page"{{end}}>Settings</a>
+</nav>
+{{if .Form}}<div id="form">{{template "msgs" .}}
+{{if eq .Section "monitors"}}{{template "monform" .}}{{else if eq .Section "dashboards"}}{{template "dashform" .}}{{else}}{{template "notifform" .}}{{end}}</div>
+{{else}}{{template "msgs" .}}
+{{if eq .Section "monitors"}}{{template "monlist" .}}
+{{else if eq .Section "dashboards"}}{{template "dashlist" .}}
+{{else if eq .Section "notifications"}}{{template "notiflist" .}}
+{{else if eq .Section "users"}}{{template "users" .}}
+{{else if eq .Section "settings"}}{{template "settings" .}}{{end}}{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "monlist"}}
+<div class="bar-end"><span class="meta">Monitors belong to groups; dashboards show groups.</span><a class="btn" href="/admin/monitors?new" data-modal>+ Add monitor</a></div>
+{{range .Monitors}}
+<section class="group">
+<div class="ghead"><h2>{{.Name}}</h2><span class="meta">{{len .Endpoints}}</span></div>
+<div class="card scroll"><table>
+  {{range .Endpoints}}
+  <tr>
+    <td><span class="nm"><span class="dot {{.Status}}" aria-hidden="true"></span><a class="title" href="/admin/monitors?id={{.ID}}" data-modal>{{.Name}}</a></span></td>
+    <td><span class="tag">{{.Kind}}</span></td>
+    <td class="hide-sm"><span class="meta" style="word-break:break-all">{{.Target}}</span></td>
+    <td class="r meta" style="white-space:nowrap">{{if .Paused}}<span class="pill paused">paused</span>{{else if .Uptime}}{{.Uptime}}{{else}}–{{end}}{{if not .Alert}} <span class="tag" title="This monitor sends no alerts">no alerts</span>{{end}}</td>
+    <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <a class="btn ghost sm" href="/admin/monitors?id={{.ID}}" data-modal>Edit</a>
+      <button class="ghost sm" name="action" value="pause">{{if .Paused}}Resume{{else}}Pause{{end}}</button>
+      {{template "delete"}}
+    </form></td>
+  </tr>
+  {{end}}
+</table></div>
+</section>
+{{else}}
+<div class="card empty"><b>Nothing is watched yet</b>Add a website, a TCP port, or a push monitor for cron jobs.<br><a class="btn" href="/admin/monitors?new" style="margin-top:14px" data-modal>+ Add monitor</a></div>
+{{end}}
+{{end}}
+
+{{define "monform"}}
+{{$back := or .Back "/admin/monitors"}}
+<form class="card pad" method="post" action="/admin/monitors">
+  <h3 style="margin-bottom:4px">{{if .Mon.ID}}Edit {{.Mon.Name}}{{else}}Add a monitor{{end}}</h3>
+  <p class="hint" style="margin:0 0 20px">{{if .Mon.ID}}Changes apply at the next check.{{else}}Only the address is required; sensible defaults cover the rest.{{end}}</p>
+  <input type="hidden" name="id" value="{{.Mon.ID}}">
+  {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+  <div class="fields">
+    <div class="full" style="display:grid;gap:6px"><span style="font-size:13px;font-weight:600">What should be checked?</span>
+      <div class="seg" role="radiogroup" aria-label="Monitor type">
+        <label><input type="radio" name="kind" value="http" {{if eq .Kind "http"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Website / API</span></label>
+        <label><input type="radio" name="kind" value="tcp" {{if eq .Kind "tcp"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>TCP port</span></label>
+        <label><input type="radio" name="kind" value="push" {{if eq .Kind "push"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Cron job (push)</span></label>
+      </div>
+    </div>
+    <label class="full f-http">URL <input name="url" type="url" value="{{if eq .Kind "http"}}{{.Mon.URL}}{{end}}" placeholder="https://example.com/health" {{if not .Mon.ID}}autofocus{{end}}><span class="hint">Up when it answers with the expected status (200 by default).</span></label>
+    <label class="full f-tcp">Host and port <input name="host" value="{{if eq .Kind "tcp"}}{{.Mon.Target}}{{end}}" placeholder="db.internal:5432"><span class="hint">Up when a connection can be opened.</span></label>
+    <label class="full f-push">How often does the job run? <input name="heartbeat" value="{{dur .Mon.Heartbeat}}" placeholder="25h"><span class="hint">Down when no report arrives within this time, e.g. 25h for a daily job.</span></label>
+    <label>Name <input name="name" value="{{.Mon.Name}}" placeholder="Defaults to the host name"></label>
+    <label>Group <select name="group">{{$g := or .Mon.Group "General"}}{{range .AllGroups}}<option {{if eq . $g}}selected{{end}}>{{.}}</option>{{end}}<option value="__new">+ New group…</option></select><span class="hint">Dashboards show monitors by group.</span></label>
+    <label class="f-newgroup">New group name <input name="new_group" placeholder="Production"></label>
+    {{if .PushURL}}<div class="full f-push" style="gap:4px"><span style="font-size:13px;font-weight:600">Report from your job</span>
+<pre>curl -fsS -X POST -H "Authorization: Bearer {{.Mon.Token}}" \
+  "{{.PushURL}}?success=true&amp;duration=12s"</pre>
+<span class="hint">On failure send <code>success=false&amp;error=what-went-wrong</code>. Gatus-compatible.</span></div>{{end}}
+    <div class="full" style="display:grid;gap:6px">
+      <label class="check"><input type="checkbox" name="alert" value="1" {{if .Mon.Alert}}checked{{end}}> Alert me when it goes down and when it recovers</label>
+      {{if not .Notifiers}}<p class="hint" style="margin:0 0 0 28px">No notification channels yet, so alerts only go to the log. <a href="/admin/notifications?new">Add a channel</a></p>{{end}}
+    </div>
+    <details class="adv full">
+      <summary>Advanced options</summary>
+      <div class="fields" style="margin-top:16px">
+        <label class="f-probe">Check every <input name="interval" value="{{dur .Mon.Interval}}" placeholder="1m"></label>
+        <label class="f-probe">Timeout <input name="timeout" value="{{dur .Mon.Timeout}}" placeholder="10s"></label>
+        <label class="f-probe">Max response time <input name="max_response_time" value="{{dur .Mon.MaxResponseTime}}" placeholder="2s"><span class="hint">Slower counts as down. Optional.</span></label>
+        <label class="f-http">Expected status <input name="status" type="number" min="100" max="599" value="{{.Mon.Status}}"></label>
+        <label class="f-http full">Body must contain <input name="body_contains" value="{{.Mon.BodyContains}}" placeholder="ok"><span class="hint">Optional</span></label>
+        <label class="f-push">Push token <input name="token" value="{{.Mon.Token}}" autocomplete="off" minlength="16"><span class="hint">Leave empty to generate one</span></label>
+        <label class="f-alert">Alert after failures in a row <input name="failure_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.FailureThreshold}}{{else}}3{{end}}"></label>
+        <label class="f-alert">Recovered after successes in a row <input name="success_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.SuccessThreshold}}{{else}}2{{end}}"></label>
+        <label class="check full"><input type="checkbox" name="paused" value="1" {{if .Mon.Paused}}checked{{end}}> Paused (no checks, no alerts)</label>
+      </div>
+    </details>
+  </div>
+  <div class="formfoot"><button>{{if .Mon.ID}}Save changes{{else}}Add monitor{{end}}</button><a class="btn ghost" href="{{$back}}" data-cancel>Cancel</a>
+    {{if .Mon.ID}}<span style="margin-left:auto">{{template "delete"}}</span>{{end}}</div>
+</form>
+{{end}}
+
+{{define "dashlist"}}
+<div class="bar-end"><span class="meta">Each dashboard is a page at /d/&lt;name&gt; showing some or all groups.</span><a class="btn" href="/admin/dashboards?new" data-modal>+ New dashboard</a></div>
+{{if .Dashboards}}
+<div class="card scroll"><table>
+  {{range .Dashboards}}
+  <tr>
+    <td><a class="title" href="/admin/dashboards?id={{.Slug}}" data-modal>{{.Title}}</a><div class="meta">/d/{{.Slug}}</div></td>
+    <td>{{if .Public}}<span class="pill up">public</span>{{else}}<span class="pill">private</span>{{end}}</td>
+    <td class="meta hide-sm">{{if .Groups}}{{range $i, $g := .Groups}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}all groups{{end}}</td>
+    <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
+      <input type="hidden" name="orig" value="{{.Slug}}">
+      <a class="btn ghost sm" href="/d/{{.Slug}}">View</a>
+      <a class="btn ghost sm" href="/admin/dashboards?id={{.Slug}}" data-modal>Edit</a>
+      {{template "delete"}}
+    </form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{else}}<div class="card empty"><b>No dashboards</b>Create one to show monitors to your team or the public.</div>{{end}}
+{{end}}
+
+{{define "dashform"}}
+<form class="card pad" method="post" action="/admin/dashboards">
+  <h3 style="margin-bottom:18px">{{if .OrigSlug}}Edit dashboard{{else}}New dashboard{{end}}</h3>
+  <input type="hidden" name="orig" value="{{.OrigSlug}}">
+  {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+  <div class="fields">
+    <label>Title <input name="title" value="{{.Dash.Title}}" required placeholder="Service status"></label>
+    <label>Address <input name="slug" value="{{.Dash.Slug}}" pattern="[a-z0-9\-]+" placeholder="made from the title"><span class="hint">The page lives at /d/&lt;address&gt;</span></label>
+    <label class="full">Description <input name="description" value="{{.Dash.Description}}"><span class="hint">Optional, shown under the title</span></label>
+    <div class="full" style="display:grid;gap:10px"><span style="font-size:13px;font-weight:600">What does it show?</span>
+      <div class="seg" role="radiogroup" aria-label="Monitors shown">
+        <label><input type="radio" name="scope" value="all" {{if not .Dash.Groups}}checked{{end}}><span>Every monitor</span></label>
+        <label><input type="radio" name="scope" value="some" {{if .Dash.Groups}}checked{{end}}><span>Only some groups</span></label>
+      </div>
+      <div class="f-groups" style="gap:8px">{{$sel := .Dash.Groups}}
+      {{range .AllGroups}}<label class="check"><input type="checkbox" name="groups" value="{{.}}" {{if has $sel .}}checked{{end}}> {{.}}</label>
+      {{else}}<span class="meta">No groups yet. Add monitors first.</span>{{end}}</div>
+    </div>
+    <label class="check full"><input type="checkbox" name="public" value="1" {{if .Dash.Public}}checked{{end}}> Public: anyone with the link can see it (error details stay hidden)</label>
+  </div>
+  <div class="formfoot"><button>Save dashboard</button><a class="btn ghost" href="{{or .Back "/admin/dashboards"}}" data-cancel>Cancel</a></div>
+</form>
+{{end}}
+
+{{define "notiflist"}}
+<div class="bar-end"><span class="meta">Alerts from monitors with alerts on go to every enabled channel.</span><a class="btn" href="/admin/notifications?new" data-modal>+ Add channel</a></div>
+{{if .Notifiers}}
+<div class="card scroll"><table>
+  {{range .Notifiers}}
+  <tr>
+    <td><a class="title" href="/admin/notifications?id={{.ID}}" data-modal>{{.Name}}</a></td>
+    <td><span class="tag">{{.Type}}</span></td>
+    <td>{{if .Disabled}}<span class="pill">disabled</span>{{else}}<span class="pill up">enabled</span>{{end}}</td>
+    <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <button class="ghost sm" name="action" value="test">Send test</button>
+      <a class="btn ghost sm" href="/admin/notifications?id={{.ID}}" data-modal>Edit</a>
+      {{template "delete"}}
+    </form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{else}}<div class="card empty"><b>No notification channels</b>Alerts are only written to the log. Add ntfy, Telegram, Discord, Slack, Gotify, Pushover or a webhook.</div>{{end}}
+{{end}}
+
+{{define "notifform"}}
+<form class="card pad" method="post" action="/admin/notifications">
+  <h3 style="margin-bottom:18px">{{if .Notif.ID}}Edit channel{{else}}New channel{{end}}</h3>
+  <input type="hidden" name="id" value="{{.Notif.ID}}">
+  <div class="fields">
+    <label>Type <select name="type" id="ntype">{{$t := .Notif.Type}}{{range .NotifTypes}}<option value="{{.Type}}" {{if eq .Type $t}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>Name <input name="name" value="{{.Notif.Name}}" required placeholder="On-call phone"></label>
+    {{range .NotifTypes}}<p class="hint full th t-{{.Type}}" style="margin:0">{{.Help}}</p>{{end}}
+    <label class="full nf nf-url">URL <input name="url" type="url" value="{{.Notif.URL}}" autocomplete="off"></label>
+    <label class="nf nf-token">Token <input name="token" value="{{.Notif.Token}}" autocomplete="off"></label>
+    <label class="nf nf-to">Recipient <input name="to" value="{{.Notif.To}}" autocomplete="off"></label>
+    <label class="check full"><input type="checkbox" name="disabled" value="1" {{if .Notif.Disabled}}checked{{end}}> Disabled</label>
+  </div>
+  <div class="formfoot"><button>Save channel</button><button class="ghost" name="action" value="savetest">Save &amp; send test</button><a class="btn ghost" href="/admin/notifications" data-cancel>Cancel</a></div>
+</form>
+{{end}}
+
+{{define "users"}}
+{{$me := .User.Name}}
+<div class="card scroll" style="margin-bottom:24px"><table>
+  <tr><th>User</th><th>Role</th><th class="r">Actions</th></tr>
+  {{range .Users}}
+  <tr>
+    <td><span class="nm"><span class="avatar" aria-hidden="true">{{slice .Name 0 1}}</span>{{.Name}}{{if eq .Name $me}} <span class="meta" style="font-weight:400">(you)</span>{{end}}</span></td>
+    <td>{{if .Admin}}<span class="pill up">admin</span>{{else}}<span class="pill">viewer</span>{{end}}</td>
+    <td class="r">{{if ne .Name $me}}<form method="post" class="actions" style="justify-content:flex-end">
+      <input type="hidden" name="name" value="{{.Name}}">
+      <button class="ghost sm" name="action" value="admin">{{if .Admin}}Make viewer{{else}}Make admin{{end}}</button>
+      {{template "delete"}}
+    </form>{{end}}</td>
+  </tr>
+  {{end}}
+</table></div>
+<form class="card pad" method="post" action="/admin/users">
+  <h3 style="margin-bottom:18px">Add user</h3>
+  <input type="hidden" name="action" value="add">
+  <div class="fields">
+    <label>Username <input name="name" required pattern="[A-Za-z0-9_.\-]{2,32}" autocomplete="off"></label>
+    <label>Password <input name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"><span class="hint">At least 8 characters; share it safely</span></label>
+    <label class="check full"><input type="checkbox" name="admin" value="1"> Administrator</label>
+  </div>
+  <div class="formfoot"><button>Add user</button></div>
+</form>
+{{end}}
+
+{{define "settings"}}
+<form class="card pad" method="post" action="/admin/settings">
+  <div class="fields">
+    <label class="full">Site name <input name="title" value="{{.Settings.Title}}"><span class="hint">Shown in the header and browser tab</span></label>
+    <label class="check full"><input type="checkbox" name="allow_registration" value="1" {{if .Settings.AllowRegistration}}checked{{end}}> Allow anyone to register a viewer account</label>
+    <p class="hint full" style="margin:-10px 0 0 28px">Viewers can see private dashboards and error details. Leave this off and add users yourself unless you need open sign-up.</p>
+  </div>
+  <div class="formfoot"><button>Save settings</button></div>
+</form>
+{{end}}

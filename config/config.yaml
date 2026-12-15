@@ -1,0 +1,43 @@
+listen: ":8080"
+data_file: /data/state.json
+trust_proxy: true # behind Caddy; set false if exposed directly
+session_secret: "${SESSION_SECRET}" # optional; generated when empty
+
+# Everything below is imported into data_file on FIRST start only.
+# After that, manage monitors, dashboards, notification channels and users at /admin.
+# The first person to register becomes admin; registration is then closed unless the admin opens it.
+
+telegram: # leave token empty for no telegram channel
+  token: "${TELEGRAM_BOT_TOKEN}"
+  chat_id: "${TELEGRAM_CHAT_ID}"
+
+# Public dashboards are visible to anyone; private ones need a login.
+# Monitor targets and error details are shown to admins only. Empty groups = all groups.
+dashboards:
+  - slug: status
+    title: Service status
+    public: true
+    groups: [web]
+  - slug: ops
+    title: Operations
+    groups: [web, jobs]
+
+endpoints:
+  - name: google
+    group: web
+    url: "https://www.google.com"
+    interval: 1m
+    timeout: 10s
+    status: 200
+    max_response_time: 2s
+    # body_contains: "ok"
+    alert: { failure_threshold: 3, success_threshold: 2 }
+
+# Push-based: POST /api/v1/endpoints/<group>_<name>/external?success=true|false&error=..&duration=..
+# with "Authorization: Bearer <token>". No push within heartbeat = failure.
+external_endpoints:
+  - name: cron-job
+    group: jobs
+    token: "${CRON_PUSH_TOKEN}"
+    heartbeat: 25h
+    alert: { failure_threshold: 1 }
