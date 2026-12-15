@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc && git diff --exit-code -- static/app.js"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

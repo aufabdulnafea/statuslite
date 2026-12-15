@@ -29,7 +29,8 @@ Where things live:
 | `web.go` | routes, auth, sessions, push API |
 | `admin.go` | admin forms |
 | `ui.html` | every page, as one `html/template` file |
-| `static/` | vendored htmx and Alpine (CSP build), plus `app.js` |
+| `web/app.ts` | the page script, in TypeScript: run `npm install && npm run build` after editing, and commit the generated `static/app.js` |
+| `static/` | vendored htmx and Alpine (CSP build), plus the compiled `app.js` |
 
 ## Guidelines
 

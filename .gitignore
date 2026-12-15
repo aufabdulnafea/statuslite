@@ -3,3 +3,4 @@
 /data/
 *.tmp
 state.json
+node_modules/

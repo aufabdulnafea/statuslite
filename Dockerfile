@@ -1,4 +1,14 @@
 # syntax=docker/dockerfile:1
+# static/app.js is compiled from web/app.ts and committed, so `go build` needs no Node.
+# This stage type-checks the TypeScript and fails if the committed app.js is stale.
+FROM node:24-alpine AS ts
+WORKDIR /src
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci
+COPY web ./web
+COPY static/app.js /committed.js
+RUN npx tsc && { cmp -s static/app.js /committed.js || { echo "static/app.js is stale: run npm run build"; exit 1; }; }
+
 FROM golang:1.26-alpine AS src
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -8,6 +18,7 @@ COPY static ./static
 
 # CI gate: `docker build --target test .` fails on unformatted code, vet/lint findings, failing tests or known vulns.
 FROM src AS test
+COPY --from=ts /committed.js /tmp/ts-checked.js
 RUN apk add --no-cache build-base # -race needs cgo
 RUN test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
 RUN go vet ./... \

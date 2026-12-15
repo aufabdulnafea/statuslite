@@ -5,3 +5,7 @@
 !ui.html
 !static
 !staticcheck.conf
+!package.json
+!package-lock.json
+!tsconfig.json
+!web

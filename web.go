@@ -25,7 +25,7 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-// htmx and the Alpine CSP build (no eval, so the strict CSP holds), vendored with app.js.
+// htmx and the Alpine CSP build (no eval, so the strict CSP holds), vendored with app.js (compiled from web/app.ts).
 //
 //go:embed static
 var staticFS embed.FS
