@@ -81,6 +81,13 @@ type page struct {
 	NotifTypes []notifType
 	Users      []User
 	Settings   Settings
+	Notice     Notice
+	Notices    []noticeView // a dashboard's notices, or every notice in Manage
+	Tokens     []APIToken
+	NewToken   string // shown once, right after it is made
+	Audit      []Audit
+	Codes      []string // 2FA recovery codes, shown once
+	Base       string   // scheme://host, for copyable URLs
 }
 
 func newServer(cfg *Config, m *Monitor) http.Handler {
@@ -95,7 +102,14 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 		})
 	}
 	funcs := template.FuncMap{"dur": fmtDur, "has": slices.Contains[[]string], "prefix": strings.HasPrefix, "ago": ago,
-		"secs": func(n int) string { return fmtDur(time.Duration(n) * time.Second) }}
+		"secs": func(n int) string { return fmtDur(time.Duration(n) * time.Second) }, "key": key, "status": statusText,
+		"list": func(v ...string) []string { return v },
+		"dt": func(t time.Time) string {
+			if t.IsZero() {
+				return ""
+			}
+			return t.UTC().Format(dateInput)
+		}}
 	s := &server{cfg: cfg, m: m, secret: []byte(secret), tmpl: template.Must(template.New("").Funcs(funcs).Parse(uiHTML)), lim: limiter{m: map[string]*attempts{}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.index)
@@ -123,6 +137,20 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 	mux.HandleFunc("GET /admin/{section}", s.admin)
 	mux.HandleFunc("POST /admin/{section}", s.admin)
 	mux.HandleFunc("POST /api/v1/endpoints/{key}/external", s.push)
+	mux.HandleFunc("GET /api/v1/endpoints/{key}/external", s.push) // for tools that can only GET
+	mux.HandleFunc("GET /api/v1/config", s.config)
+	mux.HandleFunc("PUT /api/v1/config", s.config)
+	mux.HandleFunc("GET /api/v1/status/{slug}", s.status)
+	mux.HandleFunc("GET /d/{slug}/feed.xml", s.feed)
+	mux.HandleFunc("GET /badge/{key}", s.badge)
+	mux.HandleFunc("GET /metrics", s.metrics)
+	mux.HandleFunc("GET /admin/export", func(w http.ResponseWriter, r *http.Request) {
+		if u := s.user(r); u == nil || !u.Admin {
+			http.Redirect(w, r, "/login?next=/admin/api", http.StatusSeeOther)
+			return
+		}
+		s.config(w, r)
+	})
 	static := http.FileServerFS(staticFS)
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=300")
@@ -136,7 +164,7 @@ func newServer(cfg *Config, m *Monitor) http.Handler {
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
-		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data: https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Referrer-Policy", "same-origin")
 		h.ServeHTTP(w, r)
@@ -147,7 +175,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	if p.User == nil {
 		p.User = s.user(r)
 	}
-	p.Path = r.URL.Path
+	p.Path, p.Base = r.URL.Path, scheme(s.https(r))+"://"+r.Host
 	s.m.mu.Lock()
 	p.Site = s.m.settings.Title
 	p.CanRegister = s.m.settings.AllowRegistration || len(s.m.users) == 0
@@ -156,7 +184,8 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	if p.Flash == "" {
 		p.Flash = map[string]string{"saved": "Saved.", "deleted": "Deleted.", "password": "Password changed.", "tested": "Saved. Test sent: check that it arrived.",
 			"email": "Email address saved.", "2fa-on": "Two-factor authentication is on.", "2fa-off": "Two-factor authentication is off.",
-			"reset": "Password changed. Log in with your new password.", "mail": "Saved. Test email sent: check the inbox."}[r.URL.Query().Get("ok")]
+			"reset": "Password changed. Log in with your new password.", "mail": "Saved. Test email sent: check the inbox.",
+			"imported": "Configuration imported.", "logout-all": "Logged out everywhere else."}[r.URL.Query().Get("ok")]
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -199,8 +228,8 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "index", p)
 }
 
-func (s *server) dashboard(w http.ResponseWriter, r *http.Request) {
-	u := s.user(r)
+// dashFor finds the dashboard named in the path and checks the viewer may see it; otherwise it answers itself.
+func (s *server) dashFor(w http.ResponseWriter, r *http.Request) (Dashboard, bool) {
 	s.m.mu.Lock()
 	i := slices.IndexFunc(s.m.dashboards, func(d Dashboard) bool { return d.Slug == r.PathValue("slug") })
 	var d Dashboard
@@ -211,24 +240,34 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case i < 0:
 		s.render(w, r, http.StatusNotFound, "error", page{Title: "Not found", Error: "There is no dashboard here."})
-	case !d.Public && u == nil:
-		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
+	case !d.Public && s.user(r) == nil:
+		http.Redirect(w, r, "/login?next="+url.QueryEscape("/d/"+d.Slug), http.StatusSeeOther)
 	default:
-		refresh, ok := s.refresh(w, r)
-		if !ok {
-			return
-		}
-		groups, sum := s.m.view(d.Groups, u != nil && u.Admin) // targets and error text can reveal internal hosts
-		if u != nil && u.Admin {
-			for _, g := range groups {
-				for i := range g.Endpoints {
-					g.Endpoints[i].Manage = r.URL.Path
-				}
+		return d, true
+	}
+	return d, false
+}
+
+func (s *server) dashboard(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.dashFor(w, r)
+	if !ok {
+		return
+	}
+	u := s.user(r)
+	refresh, ok := s.refresh(w, r)
+	if !ok {
+		return
+	}
+	groups, sum := s.m.view(d.Groups, u != nil && u.Admin) // targets and error text can reveal internal hosts
+	if u != nil && u.Admin {
+		for _, g := range groups {
+			for i := range g.Endpoints {
+				g.Endpoints[i].Manage = r.URL.Path
 			}
 		}
-		s.render(w, r, http.StatusOK, "dashboard", page{Title: d.Title, Description: d.Description, User: u, Refresh: refresh, Dash: d,
-			Groups: groups, Summary: sum, Updated: time.Now().UTC().Format("15:04:05 UTC")})
 	}
+	s.render(w, r, http.StatusOK, "dashboard", page{Title: d.Title, Description: d.Description, User: u, Refresh: refresh, Dash: d,
+		Groups: groups, Summary: sum, Notices: s.m.noticesFor(d.Groups, time.Now()), Updated: time.Now().UTC().Format("15:04:05 UTC")})
 }
 
 const defaultRefresh = 30
@@ -286,9 +325,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("username")) // a username or an email address
 	s.m.mu.Lock()
 	i := slices.IndexFunc(s.m.users, func(u User) bool { return u.Name == name || u.Email != "" && strings.EqualFold(u.Email, name) })
-	hash, totp := dummyHash, ""
+	hash, totp, tag := dummyHash, "", ""
 	if i >= 0 {
-		name, hash, totp = s.m.users[i].Name, []byte(s.m.users[i].PasswordHash), s.m.users[i].TOTP
+		name, hash, totp, tag = s.m.users[i].Name, []byte(s.m.users[i].PasswordHash), s.m.users[i].TOTP, s.m.users[i].tag()
 	}
 	s.m.mu.Unlock()
 	if bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) != nil || i < 0 {
@@ -298,7 +337,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if totp != "" {
-		tok := s.sign("2fa:"+name, string(hash), time.Now().Add(5*time.Minute))
+		tok := s.sign("2fa:"+name, tag, time.Now().Add(5*time.Minute))
 		s.render(w, r, http.StatusOK, "login2fa", page{Title: "Two-factor authentication", Next: next, Token: tok})
 		return
 	}
@@ -454,20 +493,40 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("That code didn't match. Enter the newest code, and check that your phone's clock is set automatically.")
 			s.totpSetup(&p, secret)
 		default:
-			err = s.m.editUser(u.Name, func(x *User) error { x.TOTP, x.TOTPStep = secret, step; return nil })
+			p.Codes = recoveryCodes()
+			err = s.m.editUser(u.Name, func(x *User) error {
+				x.TOTP, x.TOTPStep, x.Recovery = secret, step, nil
+				for _, c := range p.Codes {
+					x.Recovery = append(x.Recovery, hashToken(c))
+				}
+				return nil
+			})
 			s.notice(u.Email, noticeEmail("Two-factor authentication is on", "Two-factor authentication is on",
 				"Signing in to "+u.Name+" now needs a code from your authenticator app as well as your password."))
+			if err == nil { // show the recovery codes once, instead of redirecting
+				p.User.TOTP, p.Flash = secret, "Two-factor authentication is on. Save your recovery codes now."
+				s.render(w, r, http.StatusOK, "account", p)
+				return
+			}
 		}
 		done = "2fa-on"
 	case "2fa-off":
 		if err = s.m.useCode(u.Name, r.FormValue("code")); err != nil {
 			s.lim.fail(ip)
 		} else {
-			err = s.m.editUser(u.Name, func(x *User) error { x.TOTP, x.TOTPStep = "", 0; return nil })
+			err = s.m.editUser(u.Name, func(x *User) error { x.TOTP, x.TOTPStep, x.Recovery = "", 0, nil; return nil })
 			s.notice(u.Email, noticeEmail("Two-factor authentication is off", "Two-factor authentication was turned off",
 				"Signing in to "+u.Name+" now needs only your password."))
 		}
 		done = "2fa-off"
+	case "logout-all":
+		if err = current(); err == nil {
+			err = s.m.editUser(u.Name, func(x *User) error { x.Gen++; return nil })
+		}
+		if err == nil {
+			s.startSession(w, r, u.Name) // this browser stays in
+		}
+		done = "logout-all"
 	default:
 		if err = checkPassword(r.FormValue("new"), r.FormValue("new2")); err == nil {
 			err = current()
@@ -504,7 +563,7 @@ func (s *server) setPassword(name, pw, tag string) error {
 	}
 	var addr string
 	err = s.m.editUser(name, func(x *User) error {
-		if tag != "" && pwTag(x.PasswordHash) != tag {
+		if tag != "" && x.tag() != tag {
 			return errors.New("This reset link was already used.")
 		}
 		x.PasswordHash, addr = string(hash), x.Email
@@ -559,7 +618,7 @@ func (s *server) forgot(w http.ResponseWriter, r *http.Request) {
 	s.m.mu.Unlock()
 	if u.Email != "" && !s.lim.blocked("reset:"+u.Name) { // at most 5 emails per account per 15 min
 		s.lim.fail("reset:" + u.Name)
-		tok := s.sign("reset:"+u.Name, u.PasswordHash, time.Now().Add(time.Hour))
+		tok := s.sign("reset:"+u.Name, u.tag(), time.Now().Add(time.Hour))
 		log.Printf("password reset requested for %q from %s", u.Name, ip)
 		s.notice(u.Email, resetEmail(u.Name, "/reset?t="+url.QueryEscape(tok)))
 	}
@@ -599,12 +658,12 @@ func (s *server) reset(w http.ResponseWriter, r *http.Request) {
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, name string) {
 	s.m.mu.Lock()
 	i := slices.IndexFunc(s.m.users, func(u User) bool { return u.Name == name })
-	hash := ""
+	tag := ""
 	if i >= 0 {
-		hash = s.m.users[i].PasswordHash
+		tag = s.m.users[i].tag()
 	}
 	s.m.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: "session", Value: s.sign(name, hash, time.Now().Add(sessionTTL)), Path: "/",
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: s.sign(name, tag, time.Now().Add(sessionTTL)), Path: "/",
 		MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.https(r), SameSite: http.SameSiteLaxMode})
 }
 
@@ -656,15 +715,20 @@ func (s *server) push(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok"))
 }
 
-// pwTag binds a session to the password it was issued under: changing the password ends every other session.
-func pwTag(hash string) string {
-	sum := sha256.Sum256([]byte(hash))
+// tag binds a session to the password it was issued under and the user's session generation:
+// changing the password or "log out everywhere" ends every other session.
+func (u User) tag() string {
+	v := u.PasswordHash
+	if u.Gen != 0 { // generation 0 keeps the tags of sessions made before generations existed
+		v += "|" + strconv.Itoa(u.Gen)
+	}
+	sum := sha256.Sum256([]byte(v))
 	return base64.RawURLEncoding.EncodeToString(sum[:12])
 }
 
-// shortcut: stateless HMAC sessions; one stolen cookie can't be revoked alone. Changing the password, deleting the user or rotating the secret logs it out.
-func (s *server) sign(name, pwHash string, exp time.Time) string {
-	v := []byte(name + "|" + strconv.FormatInt(exp.Unix(), 10) + "|" + pwTag(pwHash))
+// shortcut: stateless HMAC sessions; one stolen cookie can't be revoked alone. Changing the password, "log out everywhere", deleting the user or rotating the secret logs it out.
+func (s *server) sign(name, tag string, exp time.Time) string {
+	v := []byte(name + "|" + strconv.FormatInt(exp.Unix(), 10) + "|" + tag)
 	mac := hmac.New(sha256.New, s.secret)
 	mac.Write(v)
 	return base64.RawURLEncoding.EncodeToString(v) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
@@ -724,7 +788,7 @@ func (s *server) lookup(name, tag string) *User {
 	defer s.m.mu.Unlock()
 	for _, u := range s.m.users {
 		if u.Name == name {
-			if subtle.ConstantTimeCompare([]byte(tag), []byte(pwTag(u.PasswordHash))) != 1 {
+			if subtle.ConstantTimeCompare([]byte(tag), []byte(u.tag())) != 1 {
 				return nil // password changed since this session began
 			}
 			return &u

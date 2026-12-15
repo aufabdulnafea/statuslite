@@ -70,13 +70,17 @@ func (n *Notifier) validate() error {
 
 type Event struct {
 	Group, Name, Error string
+	Note               string // replaces "is DOWN" / "recovered", e.g. "is still DOWN" or "was paused while down"
 	Down, Test         bool
+	Channels           []string // notifier IDs; empty = all
 }
 
 func (e Event) Title() string {
 	switch {
 	case e.Test:
 		return "Upbeat test"
+	case e.Note != "":
+		return e.Group + "/" + e.Name + " " + e.Note
 	case e.Down:
 		return e.Group + "/" + e.Name + " is DOWN"
 	}
@@ -93,7 +97,7 @@ func (e Event) Text() string {
 	return "🟢 " + e.Title()
 }
 
-var notifyClient = &http.Client{Timeout: 10 * time.Second}
+var notifyClient = &http.Client{Timeout: 10 * time.Second, Transport: transport(false)}
 
 func send(n Notifier, ev Event) error {
 	var req *http.Request

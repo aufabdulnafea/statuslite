@@ -18,7 +18,7 @@ import (
 
 const pushToken = "push-token-0123456789"
 
-func init() { bcryptCost = bcrypt.MinCost }
+func init() { bcryptCost, retryDelays = bcrypt.MinCost, nil }
 
 func testServer(t *testing.T) (*Monitor, http.Handler, *[]string) {
 	t.Helper()

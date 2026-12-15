@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,13 +14,56 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
+
+// blockPrivate mirrors Settings.BlockPrivate for guard, which runs outside the lock.
+var blockPrivate atomic.Bool
+
+// guard is a net.Dialer Control: with BlockPrivate on, it refuses loopback, private and link-local addresses.
+// It sees the resolved address, so DNS tricks can't get around it.
+func guard(_, address string, _ syscall.RawConn) error {
+	if !blockPrivate.Load() {
+		return nil
+	}
+	host, _, _ := net.SplitHostPort(address)
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	if ip = ip.Unmap(); ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
+		netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
+		return fmt.Errorf("%s is a private address (blocked under Settings)", ip)
+	}
+	return nil
+}
+
+// transport is http.DefaultTransport with guard on every connection.
+func transport(insecure bool) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: guard}).DialContext
+	if insecure {
+		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // the admin turned verification off for this monitor
+	}
+	return t
+}
+
+var insecureTransport = transport(true)
+
+func cmpInt(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
 
 const maxResults = 100
 
@@ -31,10 +75,48 @@ type Result struct {
 }
 
 type state struct {
-	Results  []Result
-	Fail     int
-	Succ     int
-	Alerting bool
+	Results   []Result
+	Days      []day // one per UTC day with checks, for long-run uptime
+	Fail      int
+	Succ      int
+	Alerting  bool
+	LastAlert time.Time // last DOWN alert, for reminders
+}
+
+type day struct {
+	Date  string `json:"date"` // UTC, 2006-01-02
+	OK, N int
+}
+
+const keepDays = 90
+
+// count adds r to its day's uptime tally.
+func (s *state) count(r Result) {
+	d := r.Time.UTC().Format(time.DateOnly)
+	if n := len(s.Days); n == 0 || s.Days[n-1].Date != d {
+		s.Days = append(s.Days, day{Date: d})
+		s.Days = s.Days[max(0, len(s.Days)-keepDays):]
+	}
+	last := &s.Days[len(s.Days)-1]
+	last.N++
+	if r.Success {
+		last.OK++
+	}
+}
+
+// uptime is the share of good checks over the last n days, or "" without data.
+func (s *state) uptime(now time.Time, n int) string {
+	from := now.UTC().AddDate(0, 0, 1-n).Format(time.DateOnly)
+	ok, total := 0, 0
+	for _, d := range s.Days {
+		if d.Date >= from {
+			ok, total = ok+d.OK, total+d.N
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%.2f%%", 100*float64(ok)/float64(total))
 }
 
 type Endpoint struct {
@@ -52,6 +134,7 @@ type Settings struct {
 	SessionSecret     string `json:"session_secret"`
 	URL               string `json:"url"` // public address for links in emails
 	SMTP              SMTP   `json:"smtp"`
+	BlockPrivate      bool   `json:"block_private"` // checks and alert channels may not reach private addresses
 }
 
 // db is the data file. shortcut: everything in one JSON file (last 100 results per monitor); move to SQLite for long history.
@@ -61,6 +144,9 @@ type db struct {
 	Users      []User      `json:"users"`
 	Dashboards []Dashboard `json:"dashboards"`
 	Notifiers  []Notifier  `json:"notifiers"`
+	Notices    []Notice    `json:"notices"`
+	Tokens     []APIToken  `json:"tokens"`
+	Audit      []Audit     `json:"audit"`
 	Endpoints  []struct {
 		Cfg   EndpointCfg `json:"cfg"`
 		State state       `json:"state"`
@@ -76,6 +162,9 @@ type Monitor struct {
 	users      []User
 	dashboards []Dashboard
 	notifiers  []Notifier
+	notices    []Notice
+	tokens     []APIToken
+	audit      []Audit
 	eps        []*Endpoint
 	byKey      map[string]*Endpoint
 	started    time.Time
@@ -97,7 +186,7 @@ func newToken() string {
 
 // newMonitor seeds data from the config; load() replaces it when a data file exists.
 func newMonitor(cfg *Config) *Monitor {
-	m := &Monitor{byKey: map[string]*Endpoint{}, started: time.Now(), client: &http.Client{},
+	m := &Monitor{byKey: map[string]*Endpoint{}, started: time.Now(), client: &http.Client{Transport: transport(false)},
 		settings: Settings{Title: "Upbeat"}, dashboards: cfg.Dashboards}
 	m.notify = m.broadcast
 	for _, u := range cfg.Users {
@@ -155,8 +244,13 @@ func (m *Monitor) editUser(name string, f func(*User) error) error {
 }
 
 // useCode accepts an authenticator code for the user, once: a code seen before is refused.
+// A recovery code works too, once.
 func (m *Monitor) useCode(name, code string) error {
 	return m.editUser(name, func(u *User) error {
+		if h := hashToken(strings.ToLower(strings.TrimSpace(code))); u.TOTP != "" && slices.Contains(u.Recovery, h) {
+			u.Recovery = slices.DeleteFunc(u.Recovery, func(x string) bool { return x == h })
+			return nil
+		}
 		step := totpMatch(u.TOTP, code)
 		if u.TOTP == "" || step == 0 || step <= u.TOTPStep {
 			return errors.New("That code didn't work. Enter the newest 6-digit code from your authenticator app.")
@@ -222,8 +316,11 @@ func every(ctx context.Context, d time.Duration, f func()) {
 func check(c *http.Client, e *EndpointCfg) Result {
 	start := time.Now()
 	r := Result{Time: start}
-	if e.Kind() == "tcp" {
-		conn, err := net.DialTimeout("tcp", strings.TrimPrefix(e.URL, "tcp://"), e.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), e.Timeout)
+	defer cancel()
+	switch e.Kind() {
+	case "tcp":
+		conn, err := (&net.Dialer{Control: guard}).DialContext(ctx, "tcp", e.Target())
 		r.Duration = time.Since(start)
 		if err != nil {
 			r.Error = err.Error()
@@ -231,26 +328,60 @@ func check(c *http.Client, e *EndpointCfg) Result {
 		}
 		conn.Close()
 		return slow(r, e)
+	case "dns":
+		addrs, err := net.DefaultResolver.LookupHost(ctx, e.Target())
+		r.Duration = time.Since(start)
+		if err != nil {
+			r.Error = err.Error()
+			return r
+		}
+		if len(addrs) == 0 {
+			r.Error = "no addresses"
+			return r
+		}
+		return slow(r, e)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), e.Timeout)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.URL, nil) // url validated in normalize
+	var body io.Reader
+	if e.Body != "" {
+		body = strings.NewReader(e.Body)
+	}
+	req, _ := http.NewRequestWithContext(ctx, cmp(e.Method, http.MethodGet), e.URL, body) // url and method validated in normalize
 	req.Header.Set("User-Agent", "Upbeat/1")
-	resp, err := c.Do(req)
+	for l := range strings.Lines(e.Headers) {
+		if k, v, ok := header(l); ok && strings.EqualFold(k, "Host") {
+			req.Host = v
+		} else if ok {
+			req.Header.Set(k, v)
+		}
+	}
+	cl := *c
+	if e.Insecure {
+		cl.Transport = insecureTransport
+	}
+	if e.NoRedirects {
+		cl.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	resp, err := cl.Do(req)
 	if err != nil {
 		r.Duration, r.Error = time.Since(start), err.Error()
 		return r
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	got, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	r.Duration = time.Since(start)
 	switch {
 	case err != nil:
 		r.Error = "read body: " + err.Error()
-	case resp.StatusCode != e.Status:
-		r.Error = fmt.Sprintf("status %d, want %d", resp.StatusCode, e.Status)
-	case e.BodyContains != "" && !bytes.Contains(body, []byte(e.BodyContains)):
+	case !statusOK(resp.StatusCode, cmpInt(e.Status, 200)):
+		r.Error = fmt.Sprintf("status %d, want %s", resp.StatusCode, statusText(cmpInt(e.Status, 200)))
+	case e.BodyContains != "" && !bytes.Contains(got, []byte(e.BodyContains)):
 		r.Error = fmt.Sprintf("body does not contain %q", e.BodyContains)
+	case e.BodyExcludes != "" && bytes.Contains(got, []byte(e.BodyExcludes)):
+		r.Error = fmt.Sprintf("body contains %q", e.BodyExcludes)
+	case e.CertDays > 0 && resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 &&
+		time.Until(resp.TLS.PeerCertificates[0].NotAfter) < time.Duration(e.CertDays)*24*time.Hour:
+		exp := resp.TLS.PeerCertificates[0].NotAfter
+		r.Error = fmt.Sprintf("TLS certificate expires %s (in %d days)", exp.UTC().Format(time.DateOnly), int(time.Until(exp).Hours()/24))
 	default:
 		return slow(r, e)
 	}
@@ -289,28 +420,49 @@ func (m *Monitor) record(e *Endpoint, r Result) {
 	if len(e.Results) > maxResults {
 		e.Results = e.Results[len(e.Results)-maxResults:]
 	}
+	e.count(r)
 	if r.Success {
 		e.Succ, e.Fail = e.Succ+1, 0
 	} else {
 		e.Fail, e.Succ = e.Fail+1, 0
 	}
 	a := e.Alert
+	if a == nil || m.inMaintenance(e.Group, r.Time) { // planned work: no alerts, and none owed afterwards
+		return
+	}
+	ev := Event{Group: e.Group, Name: e.Name, Channels: a.Channels}
 	switch {
-	case a == nil:
 	case !e.Alerting && e.Fail >= a.FailureThreshold:
-		e.Alerting = true
-		m.notify(Event{Group: e.Group, Name: e.Name, Down: true, Error: r.Error})
+		e.Alerting, e.LastAlert = true, r.Time
+		ev.Down, ev.Error = true, r.Error
+	case e.Alerting && !r.Success && a.Remind > 0 && r.Time.Sub(e.LastAlert) >= a.Remind:
+		e.LastAlert = r.Time
+		ev.Down, ev.Error, ev.Note = true, r.Error, "is still DOWN"
 	case e.Alerting && e.Succ >= a.SuccessThreshold:
 		e.Alerting = false
-		m.notify(Event{Group: e.Group, Name: e.Name})
+	default:
+		return
 	}
+	m.notify(ev)
 }
 
-// broadcast sends an alert to every enabled channel in the background.
+// settle closes an open alert on a monitor that stops being checked or alerting, so channels don't stay on DOWN. mu must be held.
+func (m *Monitor) settle(e *Endpoint, note string) {
+	if e.Alerting {
+		ev := Event{Group: e.Group, Name: e.Name, Note: note}
+		if e.Alert != nil {
+			ev.Channels = e.Alert.Channels
+		}
+		m.notify(ev)
+	}
+	e.Alerting, e.Fail, e.Succ = false, 0, 0
+}
+
+// broadcast sends an alert to every enabled channel (or the event's channels) in the background.
 func (m *Monitor) broadcast(ev Event) {
 	log.Print("alert: ", ev.Text())
 	for _, n := range m.notifiers {
-		if n.Disabled {
+		if n.Disabled || len(ev.Channels) > 0 && !slices.Contains(ev.Channels, n.ID) {
 			continue
 		}
 		go func() {
@@ -323,11 +475,16 @@ func (m *Monitor) broadcast(ev Event) {
 
 // sendTo sends ev to n and records the outcome on the stored channel, for the admin list. mu must not be held.
 func (m *Monitor) sendTo(n Notifier, ev Event) error {
-	var err error
-	if n.Type == "email" {
-		err = m.mail(n.To, alertEmail(ev))
-	} else {
-		err = send(n, ev)
+	deliver := func() error {
+		if n.Type == "email" {
+			return m.mail(n.To, alertEmail(ev))
+		}
+		return send(n, ev)
+	}
+	err := deliver()
+	for i := 0; err != nil && !ev.Test && i < len(retryDelays); i++ { // a test reports at once; a real alert must get through
+		time.Sleep(retryDelays[i])
+		err = deliver()
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -340,11 +497,14 @@ func (m *Monitor) sendTo(n Notifier, ev Event) error {
 	return err
 }
 
+// retryDelays are the pauses before each retry of a failed alert.
+var retryDelays = []time.Duration{5 * time.Second, 30 * time.Second}
+
 func (m *Monitor) save() error {
 	m.saveMu.Lock() // one writer at a time on the tmp file
 	defer m.saveMu.Unlock()
 	m.mu.Lock()
-	d := db{V: 2, Settings: m.settings, Users: m.users, Dashboards: m.dashboards, Notifiers: m.notifiers}
+	d := db{V: 2, Settings: m.settings, Users: m.users, Dashboards: m.dashboards, Notifiers: m.notifiers, Notices: m.notices, Tokens: m.tokens, Audit: m.audit}
 	d.Endpoints = make([]struct {
 		Cfg   EndpointCfg `json:"cfg"`
 		State state       `json:"state"`
@@ -396,7 +556,14 @@ func (m *Monitor) load(path string) error {
 		return err
 	}
 	m.settings, m.users, m.dashboards, m.notifiers, m.eps = d.Settings, d.Users, d.Dashboards, d.Notifiers, nil
+	m.notices, m.tokens, m.audit = d.Notices, d.Tokens, d.Audit
+	blockPrivate.Store(m.settings.BlockPrivate)
 	for _, x := range d.Endpoints {
+		if len(x.State.Days) == 0 { // data from before daily totals: start them from the recent results
+			for _, r := range x.State.Results {
+				x.State.count(r)
+			}
+		}
 		m.eps = append(m.eps, &Endpoint{EndpointCfg: x.Cfg, state: x.State})
 	}
 	m.reindex()
@@ -422,10 +589,10 @@ type bar struct {
 }
 
 type epView struct {
-	ID, Name, Kind, Target, Status, Uptime, Avg, Last, Error, Spark string
-	Paused, Alert                                                   bool
-	Bars                                                            []bar
-	Manage                                                          string // dashboard path when the viewer is an admin
+	ID, Key, Name, Kind, Target, Status, Uptime, UptimeHelp, Avg, Last, Error, Spark string
+	Paused, Alert                                                                    bool
+	Bars                                                                             []bar
+	Manage                                                                           string // dashboard path when the viewer is an admin
 }
 
 type groupView struct {
@@ -457,27 +624,26 @@ func (m *Monitor) view(groups []string, details bool) ([]groupView, summary) {
 	}
 	var out []groupView
 	var sum summary
+	now := time.Now()
 	for _, g := range groups {
 		gv := groupView{Name: g}
 		for _, e := range m.eps {
 			if e.Group != g {
 				continue
 			}
-			v := epView{ID: e.ID, Name: e.Name, Kind: e.Kind(), Status: "unknown", Paused: e.Paused, Alert: e.Alert != nil}
+			v := epView{ID: e.ID, Key: e.Key, Name: e.Name, Kind: e.Kind(), Status: "unknown", Paused: e.Paused, Alert: e.Alert != nil}
 			if details {
 				v.Target = e.Target()
 			}
 			if n := len(e.Results); n > 0 {
-				ok, total := 0, time.Duration(0)
+				total := time.Duration(0)
 				for _, r := range e.Results {
-					if r.Success {
-						ok++
-					}
 					total += r.Duration
 				}
 				last := e.Results[n-1]
 				v.Status = map[bool]string{true: "up", false: "down"}[last.Success]
-				v.Uptime = fmt.Sprintf("%.2f%%", 100*float64(ok)/float64(n))
+				v.Uptime = cmp(e.uptime(now, 30), "–")
+				v.UptimeHelp = "Today " + cmp(e.uptime(now, 1), "–") + " · 7 days " + cmp(e.uptime(now, 7), "–") + " · 30 days " + v.Uptime
 				v.Avg = (total / time.Duration(n)).Round(time.Millisecond).String()
 				v.Last = last.Time.UTC().Format("Jan 2 15:04 UTC")
 				if details {
@@ -493,6 +659,9 @@ func (m *Monitor) view(groups []string, details bool) ([]groupView, summary) {
 					v.Bars = append(v.Bars, bar{r.Success, t})
 				}
 				v.Spark = spark(recent)
+			}
+			if m.inMaintenance(e.Group, now) {
+				v.Status = "maintenance"
 			}
 			if e.Paused {
 				v.Status = "paused"

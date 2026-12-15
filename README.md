@@ -33,13 +33,15 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 
 | | |
 |---|---|
-| **Checks** | HTTP(S): expected status, max response time, body must contain. TCP: port open. Push: heartbeat with a token. |
-| **Alerts** | Email · ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes. Each channel shows whether its last alert or test was delivered. |
-| **Dashboards** | Public or private, filtered by group, auto-refresh (10 s to 5 min, or off), 60-check history bars, response-time sparklines, uptime %. |
-| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. Log in with username or email. Two-factor login with any authenticator app (admins can reset it for a user who lost their phone). |
+| **Checks** | HTTP(S): method, headers, request body, expected status (a code or a class like `2xx`), max response time, body must / must not contain, TLS certificate expiry warning, optional no-redirects and skip-verify. TCP: port open. DNS: name resolves. Push: heartbeat with a token (POST or GET). |
+| **Alerts** | Email · ntfy · Telegram · Discord · Slack / Mattermost · Gotify · Pushover · JSON webhook. Alert after *N* failures, recovered after *M* successes, optional reminders while down. Each monitor goes to every channel or to the ones it picks. Failed alerts are retried twice. Pausing, deleting or muting a down monitor closes its alert. Each channel shows whether its last alert or test was delivered. |
+| **Dashboards** | Public or private, filtered by group, optional logo and homepage link, auto-refresh (10 s to 5 min, or off), 60-check history bars, response-time sparklines, 30-day uptime (hover for today and 7 days). |
+| **Incidents** | Report incidents and schedule maintenance under **Manage → Incidents**. They show on the dashboards of the affected groups and in an Atom feed (`/d/<address>/feed.xml`). Monitors send no alerts during maintenance. |
+| **API** | Status badges (`/badge/<group>_<name>.svg`, for monitors on a public dashboard), JSON status (`/api/v1/status/<address>`), Prometheus `/metrics` and config export/import (`GET`/`PUT /api/v1/config`) with API tokens. Backup download and import in the UI. Admin changes are logged. |
+| **Users** | Admins manage everything. Viewers can see private dashboards. Registration is closed after the first account unless an admin opens it under **Users**. Log in with username or email. Two-factor login with any authenticator app, with 8 one-time recovery codes (admins can also reset it). "Log out everywhere else" under **Account**. |
 | **Email** | Add any SMTP server under **Manage → Settings** to send password-reset links, security notices (password, email or 2FA changed) and alerts to Email channels. |
 | **UI** | Light and dark mode, mobile layout, keyboard friendly. Forms open in dialogs, so you never lose your place. |
-| **Storage** | One JSON file with the last 100 results per monitor. Written atomically on every change, every minute and on shutdown. |
+| **Storage** | One JSON file with the last 100 results and 90 daily totals per monitor. Written atomically on every change, every minute and on shutdown. |
 
 ## Screenshots
 
@@ -99,7 +101,7 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
   "https://status.example.com/api/v1/endpoints/jobs_nightly-backup/external?success=true&duration=12s"
 ```
 
-On failure, send `success=false&error=what-went-wrong`. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you. Give it the monitor's `<group>_<name>` key, and set that monitor's push token to `CRON_PUSH_TOKEN` from `.env`:
+On failure, send `success=false&error=what-went-wrong`. `GET` works too, for tools that can't send POST. If no report arrives within the heartbeat, the monitor goes down. [`cron-push.sh`](cron-push.sh) wraps any command and does this for you. Give it the monitor's `<group>_<name>` key, and set that monitor's push token to `CRON_PUSH_TOKEN` from `.env`:
 
 ```cron
 0 3 * * *  /opt/upbeat/cron-push.sh jobs_nightly-backup /usr/local/bin/backup.sh
@@ -122,15 +124,23 @@ Users seeded this way are admins. Put each one's bcrypt hash in `password_hash`:
 
 Command-line flags: `-config <path>` (default `config.yaml`), `-hash-password`, and `-healthcheck <url>`, which exits 0 when the URL returns HTTP 200 (used by the container healthcheck).
 
-**Backups:** copy `/data/state.json`. It holds everything.
+**Backups:** copy `/data/state.json`. It holds everything. **Manage → API & backup** also downloads the configuration (monitors, dashboards, alert channels with their secrets, incidents) as JSON and imports it. Scripts can do the same with an API token:
+
+```sh
+curl -fsS -H "Authorization: Bearer $UPBEAT_TOKEN" https://status.example.com/api/v1/config > upbeat-config.json
+curl -fsS -X PUT -H "Authorization: Bearer $UPBEAT_TOKEN" --data-binary @upbeat-config.json https://status.example.com/api/v1/config
+```
+
+Durations in this file are in nanoseconds (`60000000000` = 1m), and an import replaces everything in it. For Prometheus, set `authorization: {credentials: <token>}` on a scrape job for `/metrics`.
 
 ## Security
 
 - Passwords are hashed with bcrypt (cost 12). Sessions are HMAC-signed, `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS. Changing your password logs out your other sessions. To log out everyone, change `session_secret`.
 - Login and registration are limited to 5 attempts per IP every 15 minutes. Unknown usernames take as long to reject as known ones.
-- Cross-origin form posts are rejected. The CSP allows only same-origin scripts, and nothing loads from a CDN.
+- Cross-origin form posts are rejected. The CSP allows only same-origin scripts, and nothing loads from a CDN. Images may load over https, for dashboard logos.
+- API tokens are stored as SHA-256 hashes and shown once. A token can read and replace the whole configuration, including channel secrets.
 - The container runs as non-root on a read-only filesystem with all capabilities dropped.
-- Admins can point monitors and webhooks at any address, including internal ones. Give admin rights only to people you trust with that. Only admins see monitor targets and error text. Viewers and anonymous visitors see only up or down and timings.
+- Admins can point monitors and webhooks at any address, including internal ones. Give admin rights only to people you trust with that, or turn on **Settings → Block private addresses**, which refuses loopback, LAN, link-local and CGNAT addresses after DNS resolution. ICMP ping isn't offered, because the container drops the raw-socket capability it needs. Only admins see monitor targets and error text. Viewers and anonymous visitors see only up or down and timings.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 

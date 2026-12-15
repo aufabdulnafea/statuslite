@@ -72,3 +72,18 @@ func totpQR(site, user, secret string) template.URL {
 	png.Encode(&buf, code)
 	return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()))
 }
+
+// recoveryCodes makes 8 one-time codes like "k3f9-2mxa" for signing in without the phone.
+func recoveryCodes() []string {
+	const abc = "abcdefghjkmnpqrstuvwxyz23456789"
+	out := make([]string, 8)
+	for i := range out {
+		b := make([]byte, 8)
+		rand.Read(b)
+		for j := range b {
+			b[j] = abc[int(b[j])%len(abc)] // shortcut: slight modulo bias over 31 symbols; 8 symbols (~39 bits) is plenty under the rate limit
+		}
+		out[i] = string(b[:4]) + "-" + string(b[4:])
+	}
+	return out
+}

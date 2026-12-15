@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,12 +38,14 @@ type Config struct {
 }
 
 type User struct {
-	Name         string `yaml:"name"`
-	PasswordHash string `yaml:"password_hash"`
-	Email        string `yaml:"email"` // for password resets and security notices
-	Admin        bool   `yaml:"-"`
-	TOTP         string `yaml:"-"` // base32 authenticator secret; empty = two-factor off
-	TOTPStep     int64  `yaml:"-"` // last code's time step, so each code works only once
+	Name         string   `yaml:"name"`
+	PasswordHash string   `yaml:"password_hash"`
+	Email        string   `yaml:"email"` // for password resets and security notices
+	Admin        bool     `yaml:"-"`
+	TOTP         string   `yaml:"-"` // base32 authenticator secret; empty = two-factor off
+	TOTPStep     int64    `yaml:"-"` // last code's time step, so each code works only once
+	Recovery     []string `yaml:"-"` // sha256 of unused 2FA recovery codes
+	Gen          int      `yaml:"-"` // bumped by "log out everywhere": ends every session
 }
 
 type Dashboard struct {
@@ -50,15 +54,30 @@ type Dashboard struct {
 	Description string   `yaml:"description"`
 	Public      bool     `yaml:"public"`
 	Groups      []string `yaml:"groups"` // empty = all groups
+	Logo        string   `yaml:"logo"`   // optional https image URL shown next to the title
+	Link        string   `yaml:"link"`   // optional homepage linked from the footer
 }
 
 type AlertCfg struct {
-	FailureThreshold int `yaml:"failure_threshold"`
-	SuccessThreshold int `yaml:"success_threshold"`
+	FailureThreshold int           `yaml:"failure_threshold"`
+	SuccessThreshold int           `yaml:"success_threshold"`
+	Remind           time.Duration `yaml:"remind"`   // repeat the DOWN alert this often while down; 0 = once
+	Channels         []string      `yaml:"channels"` // notifier IDs; empty = every channel
+}
+
+// validate checks the optional logo (https only, the page's CSP allows no other images) and homepage link.
+func (d Dashboard) validate() error {
+	if u, err := url.Parse(d.Logo); d.Logo != "" && (err != nil || u.Scheme != "https" || u.Host == "") {
+		return fmt.Errorf("logo must be an https:// image URL")
+	}
+	if u, err := url.Parse(d.Link); d.Link != "" && (err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "") {
+		return fmt.Errorf("homepage link must start with http:// or https://")
+	}
+	return nil
 }
 
 // EndpointCfg is one monitor. URL decides the kind: http(s)://… is fetched, tcp://host:port is dialed,
-// and no URL means it is pushed to (token + heartbeat).
+// dns://name is resolved, and no URL means it is pushed to (token + heartbeat).
 type EndpointCfg struct {
 	ID              string        `yaml:"-"`
 	Name            string        `yaml:"name"`
@@ -66,9 +85,16 @@ type EndpointCfg struct {
 	URL             string        `yaml:"url"`
 	Interval        time.Duration `yaml:"interval"`
 	Timeout         time.Duration `yaml:"timeout"`
-	Status          int           `yaml:"status"`
+	Status          int           `yaml:"status"` // exact code, or 1-5 for any code of that class (2 = 2xx)
 	MaxResponseTime time.Duration `yaml:"max_response_time"`
 	BodyContains    string        `yaml:"body_contains"`
+	BodyExcludes    string        `yaml:"body_excludes"` // down when the body contains this
+	Method          string        `yaml:"method"`        // default GET
+	Headers         string        `yaml:"headers"`       // "Name: value" lines
+	Body            string        `yaml:"body"`          // request body
+	Insecure        bool          `yaml:"insecure"`      // skip TLS certificate verification
+	NoRedirects     bool          `yaml:"no_redirects"`  // judge the first response instead of following redirects
+	CertDays        int           `yaml:"cert_days"`     // down when the TLS certificate expires within this many days; 0 = off
 	Token           string        `yaml:"token"`
 	Heartbeat       time.Duration `yaml:"heartbeat"`
 	Alert           *AlertCfg     `yaml:"alert"`
@@ -81,6 +107,8 @@ func (e EndpointCfg) Kind() string {
 		return "push"
 	case strings.HasPrefix(e.URL, "tcp://"):
 		return "tcp"
+	case strings.HasPrefix(e.URL, "dns://"):
+		return "dns"
 	}
 	return "http"
 }
@@ -90,7 +118,30 @@ func (e EndpointCfg) Target() string {
 	if e.Kind() == "push" {
 		return "push · heartbeat " + fmtDur(e.Heartbeat)
 	}
-	return strings.TrimPrefix(e.URL, "tcp://")
+	return strings.TrimPrefix(strings.TrimPrefix(e.URL, "tcp://"), "dns://")
+}
+
+// statusText shows Status the way the form takes it: "200" or "2xx".
+func statusText(n int) string {
+	if n > 0 && n < 10 {
+		return strconv.Itoa(n) + "xx"
+	}
+	return strconv.Itoa(n)
+}
+
+// statusOK reports whether code satisfies want (an exact code, or a class 1-5).
+func statusOK(code, want int) bool {
+	if want < 10 {
+		return code/100 == want
+	}
+	return code == want
+}
+
+// header parses one "Name: value" line of EndpointCfg.Headers.
+func header(line string) (name, value string, ok bool) {
+	name, value, ok = strings.Cut(line, ":")
+	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+	return name, value, ok && name != "" && !strings.ContainsAny(name, " \t\r") && !strings.ContainsAny(value, "\r\n")
 }
 
 // Only ${VAR} is expanded, so literal "$" (e.g. in bcrypt hashes) survives.
@@ -148,6 +199,9 @@ func (c *Config) validate() error {
 			return fmt.Errorf("dashboard slug %q must be unique and match [a-z0-9-]+", d.Slug)
 		}
 		slugs[d.Slug] = true
+		if err := d.validate(); err != nil {
+			return fmt.Errorf("dashboard %q: %w", d.Slug, err)
+		}
 	}
 	return nil
 }
@@ -188,12 +242,37 @@ func (e *EndpointCfg) normalize() error {
 		if _, port, err := net.SplitHostPort(u.Host); err != nil || port == "" {
 			return fmt.Errorf("tcp target must look like host:port")
 		}
+	case "dns":
+		if u, err := url.Parse(e.URL); err != nil || u.Host == "" || strings.Contains(u.Host, ":") {
+			return fmt.Errorf("dns target must be a host name like example.com")
+		}
 	default:
 		if u, err := url.Parse(e.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("url must start with http:// or https://")
 		}
 		if e.Status == 0 {
 			e.Status = 200
+		}
+		if e.Status < 0 || e.Status > 5 && e.Status < 100 || e.Status > 599 {
+			return fmt.Errorf("expected status must be a code like 200, or a class like 2xx")
+		}
+		e.Method = strings.ToUpper(strings.TrimSpace(e.Method))
+		if e.Method == "" {
+			e.Method = http.MethodGet
+		}
+		if !slices.Contains([]string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}, e.Method) {
+			return fmt.Errorf("method %q is not supported", e.Method)
+		}
+		for l := range strings.Lines(e.Headers) {
+			if strings.TrimSpace(l) == "" {
+				continue
+			}
+			if _, _, ok := header(l); !ok {
+				return fmt.Errorf("header %q must look like Name: value", strings.TrimSpace(l))
+			}
+		}
+		if e.CertDays < 0 {
+			return fmt.Errorf("certificate warning must be 0 or more days")
 		}
 	}
 	if e.Interval <= 0 {

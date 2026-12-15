@@ -35,11 +35,13 @@ func TestTwoFactorLogin(t *testing.T) {
 	if w := do(h, "POST", "/account", "action=2fa-on&secret="+secret+"&code=000000", me); w.Code != 400 || m.users[0].TOTP != "" {
 		t.Fatal("wrong code turned 2FA on", w.Code)
 	}
-	if w := do(h, "POST", "/account", "action=2fa-on&secret="+secret+"&code="+totpCode(secret, now), me); w.Code != 303 || m.users[0].TOTP != secret {
-		t.Fatal("enable 2FA", w.Code, w.Body.String())
+	w := do(h, "POST", "/account", "action=2fa-on&secret="+secret+"&code="+totpCode(secret, now), me)
+	codes := regexp.MustCompile(`<span>([a-z2-9]{4}-[a-z2-9]{4})</span>`).FindAllStringSubmatch(w.Body.String(), -1)
+	if w.Code != 200 || m.users[0].TOTP != secret || len(codes) != 8 {
+		t.Fatal("enable 2FA shows recovery codes", w.Code, codes)
 	}
 	// Password alone now leads to the code step, not a session.
-	w := do(h, "POST", "/login", "username=admin&password=hunter22", nil)
+	w = do(h, "POST", "/login", "username=admin&password=hunter22", nil)
 	if w.Code != 200 || len(w.Result().Cookies()) != 0 {
 		t.Fatal("password alone logged in", w.Code)
 	}
@@ -55,6 +57,12 @@ func TestTwoFactorLogin(t *testing.T) {
 	}
 	if c := login(totpCode(secret, now+1)); c != 303 {
 		t.Fatal("valid code refused", c)
+	}
+	if c := login(codes[0][1]); c != 303 {
+		t.Fatal("recovery code refused", c)
+	}
+	if c := login(codes[0][1]); c != 401 {
+		t.Fatal("recovery code worked twice", c)
 	}
 	// Admin can reset 2FA for another user; turning your own off needs a code.
 	if w := do(h, "POST", "/account", "action=2fa-off&code=000000", me); w.Code != 400 || m.users[0].TOTP == "" {

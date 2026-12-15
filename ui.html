@@ -95,7 +95,7 @@ h3{font-size:17px;margin:0 0 4px;letter-spacing:-.01em}
 .nm{display:flex;align-items:center;gap:8px;font-weight:650;flex-wrap:wrap}
 .tgt{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--unk);flex:none}
-.dot.up{background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}.dot.down{background:var(--fail);box-shadow:0 0 0 4px var(--fail-bg);animation:pulse-f 1.6s ease-out infinite}.dot.paused{background:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+.dot.up{background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}.dot.down{background:var(--fail);box-shadow:0 0 0 4px var(--fail-bg);animation:pulse-f 1.6s ease-out infinite}.dot.paused,.dot.maintenance{background:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
 @keyframes pulse-f{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--fail) 60%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
 .stats{display:flex;align-items:center;gap:22px;font-variant-numeric:tabular-nums;flex:none}
 .stat{text-align:right;line-height:1.25}.stat b{display:block;font-size:15px;font-weight:650}.stat small{font-size:11.5px;color:var(--muted)}
@@ -111,7 +111,11 @@ svg.spark{width:110px;height:30px;display:block}svg.spark polyline{fill:none;str
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:1px 10px;background:var(--soft);color:var(--muted);white-space:nowrap;line-height:20px}
 .nm .pill{text-transform:capitalize}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.pill.up{background:var(--ok-bg);color:var(--ok)}.pill.down{background:var(--fail-bg);color:var(--fail)}.pill.paused{background:var(--warn-bg);color:var(--warn)}
+.pill.up{background:var(--ok-bg);color:var(--ok)}.pill.down{background:var(--fail-bg);color:var(--fail)}.pill.paused,.pill.maintenance,.pill.scheduled{background:var(--warn-bg);color:var(--warn)}.pill.active{background:var(--fail-bg);color:var(--fail)}
+.notice{margin-bottom:16px;padding:14px 18px;border-left:4px solid var(--fail)}.notice.maint,.notice.scheduled{border-left-color:var(--warn)}.notice.resolved{border-left-color:var(--ok);opacity:.85}
+.notice h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 4px}.notice p{margin:6px 0 0;white-space:pre-line}
+.logo{height:40px;width:auto;max-width:160px;object-fit:contain;margin-right:14px;vertical-align:middle}
+textarea{min-height:76px;resize:vertical}.codes{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-family:ui-monospace,monospace;font-size:15px}
 .tag{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
 /* dashboard list */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
@@ -158,7 +162,8 @@ button.danger{background:var(--fail);border-color:var(--fail);color:#fff}button.
 .seg label{display:block;cursor:pointer}.seg input{position:absolute;opacity:0;width:1px}
 .seg span{display:block;padding:6px 16px;font-weight:500;border-radius:6px;color:var(--muted)}
 .seg input:checked+span{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}.seg input:focus-visible+span{outline:2px solid var(--accent)}
-.f-http,.f-tcp,.f-push,.f-probe,.f-alert,.f-newgroup,.f-groups{display:none}
+.f-http,.f-tcp,.f-dns,.f-push,.f-probe,.f-alert,.f-newgroup,.f-groups{display:none}
+form:has(input[name=kind][value=dns]:checked) :is(.f-dns,.f-probe),
 form:has(option[value=__new]:checked) .f-newgroup,form:has(input[name=scope][value=some]:checked) .f-groups{display:grid}
 form:has(input[name=kind][value=http]:checked) :is(.f-http,.f-probe),
 form:has(input[name=kind][value=tcp]:checked) :is(.f-tcp,.f-probe),
@@ -352,7 +357,7 @@ details.adv[open]>summary{color:var(--fg)}
 
 {{define "dashboard"}}{{template "head" .}}
 <div class="pagehead">
-  <div><h1>{{.Title}}</h1>{{if .Description}}<p class="lead">{{.Description}}</p>{{end}}</div>
+  <div><h1>{{with .Dash.Logo}}<img class="logo" src="{{.}}" alt="">{{end}}{{.Title}}</h1>{{if .Description}}<p class="lead">{{.Description}}</p>{{end}}</div>
   <div class="toolbar">
     {{template "refresh" .}}
     {{if and .User .User.Admin}}
@@ -362,6 +367,13 @@ details.adv[open]>summary{color:var(--fg)}
   </div>
 </div>
 {{template "msgs" .}}
+{{range .Notices}}
+<div class="card notice {{.State}}{{if .Maintenance}} maint{{end}}" role="status">
+  <h3>{{.Title}} <span class="pill {{.State}}">{{if eq .State "active"}}{{if .Maintenance}}maintenance now{{else}}ongoing{{end}}{{else}}{{.State}}{{end}}</span>{{if and $.User $.User.Admin}} <a class="meta" href="/admin/notices?id={{.ID}}&amp;back={{$.Path}}" data-modal>Edit</a>{{end}}</h3>
+  <span class="meta">{{if .Maintenance}}Planned maintenance{{else}}Incident{{end}} · {{.When}}</span>
+  {{if .Body}}<p>{{.Body}}</p>{{end}}
+</div>
+{{end}}
 {{with .Summary}}
 <div class="banner {{.State}}" role="status">
   {{if eq .State "up"}}<span class="ic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><div class="tt">All systems operational</div><small>Every monitor passed its latest check.</small></div>
@@ -383,7 +395,7 @@ details.adv[open]>summary{color:var(--fg)}
 <div class="card empty"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><b>Nothing is monitored here yet</b>
   {{if and .User .User.Admin}}Add a website, a TCP port or a cron job and it shows up here.<br><a class="btn" style="margin-top:16px" href="/admin/monitors?new&amp;group={{with .Dash.Groups}}{{index . 0}}{{end}}&amp;back={{.Path}}" data-modal>Add your first monitor</a>{{else}}Check back soon.{{end}}</div>
 {{end}}
-<p class="meta" style="margin-top:8px">Uptime and average response time cover the last 100 checks; bars show the last 60. Hover a bar for details.</p>
+<p class="meta" style="margin-top:8px">Uptime covers the last 30 days (hover it for today and 7 days); average response time the last 100 checks; bars show the last 60. Hover a bar for details. <a href="/d/{{.Dash.Slug}}/feed.xml">Incident feed</a>{{with .Dash.Link}} · <a href="{{.}}" rel="noopener">Homepage</a>{{end}}</p>
 {{template "foot" .}}{{end}}
 
 {{define "monrow"}}
@@ -398,7 +410,7 @@ details.adv[open]>summary{color:var(--fg)}
       {{if .Uptime}}
         {{if .Spark}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{.Spark}}"/></svg>{{end}}
         <div class="stat"><b>{{.Avg}}</b><small>avg response</small></div>
-        <div class="stat"><b class="{{.Status}}">{{.Uptime}}</b><small>uptime</small></div>
+        <div class="stat" title="{{.UptimeHelp}}"><b class="{{.Status}}">{{.Uptime}}</b><small>uptime 30d</small></div>
       {{else}}<span class="meta">{{if .Paused}}Paused{{else}}No data yet{{end}}</span>{{end}}
     </div>
     {{if .Manage}}
@@ -445,7 +457,7 @@ details.adv[open]>summary{color:var(--fg)}
     {{template "msgs" .}}
     <input type="hidden" name="next" value="{{.Next}}">
     <input type="hidden" name="token" value="{{.Token}}">
-    <label>Authentication code <input name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="123 456"></label>
+    <label>Authentication code <input name="code" class="otp" autocomplete="one-time-code" pattern="[0-9 ]{6,7}|[A-Za-z0-9]{4}-[A-Za-z0-9]{4}" maxlength="9" required autofocus placeholder="123 456"><span class="hint">Lost your phone? Enter one of your recovery codes instead.</span></label>
     <button class="block">Verify</button>
   </form>
   <p class="alt">Lost your phone? Ask an administrator to turn off two-factor for your account. <a class="link" href="/login">Start over</a></p>
@@ -505,7 +517,14 @@ details.adv[open]>summary{color:var(--fg)}
   <h1>{{.User.Name}}</h1>
   <p class="lead">{{if .User.Admin}}Administrator{{else}}Viewer{{end}} account</p>
   {{template "msgs" .}}
-  {{if .TOTPSecret}}
+  {{if .Codes}}
+  <div class="card pad" style="margin-bottom:16px">
+    <h3>Your recovery codes</h3>
+    <p class="hint" style="margin:0 0 12px">Each one signs you in once without your phone. Store them somewhere safe: they are not shown again.</p>
+    <div class="codes">{{range .Codes}}<span>{{.}}</span>{{end}}</div>
+    <a class="btn block" href="/account" style="margin-top:16px">I saved them</a>
+  </div>
+  {{else if .TOTPSecret}}
   <form class="card pad" method="post" action="/account" style="margin-bottom:16px">
     <input type="hidden" name="action" value="2fa-on">
     <input type="hidden" name="secret" value="{{.TOTPSecret}}">
@@ -544,6 +563,12 @@ details.adv[open]>summary{color:var(--fg)}
     <label>Repeat new password <input name="new2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
     <button class="block">Change password</button>
   </form>
+  <form class="card pad" method="post" action="/account">
+    <input type="hidden" name="action" value="logout-all">
+    <div><h3>Sessions</h3><p class="hint" style="margin:0">Log out every other browser and device, for example after losing a laptop. You stay logged in here.</p></div>
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <button class="block ghost">Log out everywhere else</button>
+  </form>
   </div>
   {{end}}
 </div>
@@ -556,18 +581,22 @@ details.adv[open]>summary{color:var(--fg)}
 <nav class="tabs" aria-label="Admin">
   <a href="/admin/monitors" {{if eq .Section "monitors"}}aria-current="page"{{end}}>Monitors</a>
   <a href="/admin/dashboards" {{if eq .Section "dashboards"}}aria-current="page"{{end}}>Dashboards<span class="n">{{len .Dashboards}}</span></a>
+  <a href="/admin/notices" {{if eq .Section "notices"}}aria-current="page"{{end}}>Incidents</a>
   <a href="/admin/notifications" {{if eq .Section "notifications"}}aria-current="page"{{end}}>Notifications<span class="n">{{len .Notifiers}}</span></a>
   <a href="/admin/users" {{if eq .Section "users"}}aria-current="page"{{end}}>Users<span class="n">{{len .Users}}</span></a>
   <a href="/admin/settings" {{if eq .Section "settings"}}aria-current="page"{{end}}>Settings</a>
+  <a href="/admin/api" {{if eq .Section "api"}}aria-current="page"{{end}}>API &amp; backup</a>
 </nav>
 {{if .Form}}<div id="form">{{template "msgs" .}}
-{{if eq .Section "monitors"}}{{template "monform" .}}{{else if eq .Section "dashboards"}}{{template "dashform" .}}{{else}}{{template "notifform" .}}{{end}}</div>
+{{if eq .Section "monitors"}}{{template "monform" .}}{{else if eq .Section "dashboards"}}{{template "dashform" .}}{{else if eq .Section "notices"}}{{template "noticeform" .}}{{else}}{{template "notifform" .}}{{end}}</div>
 {{else}}{{template "msgs" .}}
 {{if eq .Section "monitors"}}{{template "monlist" .}}
 {{else if eq .Section "dashboards"}}{{template "dashlist" .}}
 {{else if eq .Section "notifications"}}{{template "notiflist" .}}
 {{else if eq .Section "users"}}{{template "users" .}}
-{{else if eq .Section "settings"}}{{template "settings" .}}{{end}}{{end}}
+{{else if eq .Section "settings"}}{{template "settings" .}}
+{{else if eq .Section "notices"}}{{template "noticelist" .}}
+{{else if eq .Section "api"}}{{template "api" .}}{{end}}{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "monlist"}}
@@ -609,10 +638,12 @@ details.adv[open]>summary{color:var(--fg)}
       <div class="seg" role="radiogroup" aria-label="Monitor type">
         <label><input type="radio" name="kind" value="http" {{if eq .Kind "http"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Website / API</span></label>
         <label><input type="radio" name="kind" value="tcp" {{if eq .Kind "tcp"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>TCP port</span></label>
+        <label><input type="radio" name="kind" value="dns" {{if eq .Kind "dns"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>DNS name</span></label>
         <label><input type="radio" name="kind" value="push" {{if eq .Kind "push"}}checked{{if .Mon.ID}} autofocus{{end}}{{end}}><span>Cron job (push)</span></label>
       </div>
     </div>
     <label class="full f-http">URL <input name="url" type="url" value="{{if eq .Kind "http"}}{{.Mon.URL}}{{end}}" placeholder="https://example.com/health" {{if not .Mon.ID}}autofocus{{end}}><span class="hint">Up when it answers with the expected status (200 by default).</span></label>
+    <label class="full f-dns">Host name <input name="hostname" value="{{if eq .Kind "dns"}}{{.Mon.Target}}{{end}}" placeholder="example.com"><span class="hint">Up when the name resolves to at least one address.</span></label>
     <label class="full f-tcp">Host and port <input name="host" value="{{if eq .Kind "tcp"}}{{.Mon.Target}}{{end}}" placeholder="db.internal:5432"><span class="hint">Up when a connection can be opened.</span></label>
     <label class="full f-push">How often does the job run? <input name="heartbeat" value="{{dur .Mon.Heartbeat}}" placeholder="25h"><span class="hint">Down when no report arrives within this time, e.g. 25h for a daily job.</span></label>
     <label>Name <input name="name" value="{{.Mon.Name}}" placeholder="Defaults to the host name"></label>
@@ -621,10 +652,12 @@ details.adv[open]>summary{color:var(--fg)}
     {{if .PushURL}}<div class="full f-push" style="gap:4px"><span style="font-size:13px;font-weight:600">Report from your job</span>
 <pre>curl -fsS -X POST -H "Authorization: Bearer {{.Mon.Token}}" \
   "{{.PushURL}}?success=true&amp;duration=12s"</pre>
-<span class="hint">On failure send <code>success=false&amp;error=what-went-wrong</code>. Gatus-compatible.</span></div>{{end}}
+<span class="hint">On failure send <code>success=false&amp;error=what-went-wrong</code>. GET works too, for tools that can't POST. Gatus-compatible.</span></div>{{end}}
     <div class="full" style="display:grid;gap:6px">
       <label class="check"><input type="checkbox" name="alert" value="1" {{if .Mon.Alert}}checked{{end}}> Alert me when it goes down and when it recovers</label>
-      {{if not .Notifiers}}<p class="hint" style="margin:0 0 0 28px">No notification channels yet, so alerts only go to the log. <a href="/admin/notifications?new">Add a channel</a></p>{{end}}
+      {{if not .Notifiers}}<p class="hint" style="margin:0 0 0 28px">No notification channels yet, so alerts only go to the log. <a href="/admin/notifications?new">Add a channel</a></p>
+      {{else}}<div class="f-alert" style="gap:6px;margin-left:28px"><span class="hint">Send to (none ticked = every channel):</span>
+        {{range .Notifiers}}<label class="check"><input type="checkbox" name="channels" value="{{.ID}}" {{if and $.Mon.Alert (has $.Mon.Alert.Channels .ID)}}checked{{end}}> {{.Name}} <span class="tag">{{.Type}}</span></label>{{end}}</div>{{end}}
     </div>
     <details class="adv full">
       <summary>Advanced options</summary>
@@ -632,17 +665,28 @@ details.adv[open]>summary{color:var(--fg)}
         <label class="f-probe">Check every <input name="interval" value="{{dur .Mon.Interval}}" placeholder="1m"></label>
         <label class="f-probe">Timeout <input name="timeout" value="{{dur .Mon.Timeout}}" placeholder="10s"></label>
         <label class="f-probe">Max response time <input name="max_response_time" value="{{dur .Mon.MaxResponseTime}}" placeholder="2s"><span class="hint">Slower counts as down. Optional.</span></label>
-        <label class="f-http">Expected status <input name="status" type="number" min="100" max="599" value="{{.Mon.Status}}"></label>
-        <label class="f-http full">Body must contain <input name="body_contains" value="{{.Mon.BodyContains}}" placeholder="ok"><span class="hint">Optional</span></label>
+        <label class="f-http">Expected status <input name="status" value="{{status .Mon.Status}}" pattern="[1-5]([0-9][0-9]|xx)" placeholder="200"><span class="hint">A code, or a class like 2xx</span></label>
+        <label class="f-http">Method <select name="method">{{$m := or .Mon.Method "GET"}}{{range (list "GET" "HEAD" "POST" "PUT" "PATCH" "DELETE" "OPTIONS")}}<option {{if eq . $m}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+        <label class="f-http">Body must contain <input name="body_contains" value="{{.Mon.BodyContains}}" placeholder="ok"><span class="hint">Optional</span></label>
+        <label class="f-http">Body must not contain <input name="body_excludes" value="{{.Mon.BodyExcludes}}" placeholder="error"><span class="hint">Optional</span></label>
+        <label class="f-http full">Request headers <textarea name="headers" placeholder="Authorization: Bearer …" spellcheck="false">{{.Mon.Headers}}</textarea><span class="hint">One <code>Name: value</code> per line. Optional</span></label>
+        <label class="f-http full">Request body <textarea name="body" spellcheck="false">{{.Mon.Body}}</textarea><span class="hint">Sent with POST, PUT or PATCH. Set Content-Type above. Optional</span></label>
+        <label class="f-http">Certificate warning <input name="cert_days" type="number" min="0" value="{{.Mon.CertDays}}"><span class="hint">Down when the TLS certificate expires within this many days. 0 = off</span></label>
+        <div class="f-http" style="gap:10px;align-content:start">
+          <label class="check"><input type="checkbox" name="no_redirects" value="1" {{if .Mon.NoRedirects}}checked{{end}}> Don't follow redirects</label>
+          <label class="check"><input type="checkbox" name="insecure" value="1" {{if .Mon.Insecure}}checked{{end}}> Skip certificate verification</label>
+        </div>
         <label class="f-push">Push token <input name="token" value="{{.Mon.Token}}" autocomplete="off" minlength="16"><span class="hint">Leave empty to generate one</span></label>
         <label class="f-alert">Alert after failures in a row <input name="failure_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.FailureThreshold}}{{else}}3{{end}}"></label>
         <label class="f-alert">Recovered after successes in a row <input name="success_threshold" type="number" min="1" value="{{with .Mon.Alert}}{{.SuccessThreshold}}{{else}}2{{end}}"></label>
+        <label class="f-alert">Remind every <input name="remind" value="{{with .Mon.Alert}}{{dur .Remind}}{{end}}" placeholder="1h"><span class="hint">Repeat the alert while it stays down. Empty = once</span></label>
         <label class="check full"><input type="checkbox" name="paused" value="1" {{if .Mon.Paused}}checked{{end}}> Paused (no checks, no alerts)</label>
       </div>
     </details>
   </div>
   <div class="formfoot"><button>{{if .Mon.ID}}Save changes{{else}}Add monitor{{end}}</button><a class="btn ghost" href="{{$back}}" data-cancel>Cancel</a>
     {{if .Mon.ID}}<span style="margin-left:auto">{{template "delete"}}</span>{{end}}</div>
+  {{if .Mon.ID}}<p class="hint" style="margin:14px 0 0">Status badge (when a public dashboard shows this group): <code>{{.Base}}/badge/{{key .Mon.Group .Mon.Name}}.svg</code></p>{{end}}
 </form>
 {{end}}
 
@@ -676,6 +720,8 @@ details.adv[open]>summary{color:var(--fg)}
     <label>Title <input name="title" value="{{.Dash.Title}}" required placeholder="Service status"></label>
     <label>Address <input name="slug" value="{{.Dash.Slug}}" pattern="[a-z0-9\-]+" placeholder="made from the title"><span class="hint">The page lives at /d/&lt;address&gt;</span></label>
     <label class="full">Description <input name="description" value="{{.Dash.Description}}"><span class="hint">Optional, shown under the title</span></label>
+    <label>Logo <input name="logo" type="url" value="{{.Dash.Logo}}" placeholder="https://example.com/logo.png"><span class="hint">Optional https image URL</span></label>
+    <label>Homepage <input name="link" type="url" value="{{.Dash.Link}}" placeholder="https://example.com"><span class="hint">Optional, linked under the page</span></label>
     <div class="full" style="display:grid;gap:10px"><span style="font-size:13px;font-weight:600">What does it show?</span>
       <div class="seg" role="radiogroup" aria-label="Monitors shown">
         <label><input type="radio" name="scope" value="all" {{if not .Dash.Groups}}checked{{end}}><span>Every monitor</span></label>
@@ -692,7 +738,7 @@ details.adv[open]>summary{color:var(--fg)}
 {{end}}
 
 {{define "notiflist"}}
-<div class="bar-end"><span class="meta">Alerts from monitors with alerts on go to every enabled channel. Status shows the last alert or test.</span><a class="btn" href="/admin/notifications?new" data-modal>+ Add channel</a></div>
+<div class="bar-end"><span class="meta">Alerts go to every enabled channel, unless a monitor picks its own. Failed alerts are retried twice. Status shows the last alert or test.</span><a class="btn" href="/admin/notifications?new" data-modal>+ Add channel</a></div>
 {{if .Notifiers}}
 <div class="card scroll"><table>
   {{range .Notifiers}}
@@ -777,6 +823,8 @@ details.adv[open]>summary{color:var(--fg)}
     <label>Site name <input name="title" value="{{.Settings.Title}}"><span class="hint">Shown in the header, browser tab and emails</span></label>
     <label>Site address <input name="url" type="url" value="{{.Settings.URL}}" placeholder="https://status.example.com"><span class="hint">Public URL used for links in emails</span></label>
     <p class="hint full" style="margin:-6px 0 0">Who may sign up is set under <a href="/admin/users">Users</a>.</p>
+    <label class="check full"><input type="checkbox" name="block_private" value="1" {{if .Settings.BlockPrivate}}checked{{end}}> Block checks and alert channels from reaching private addresses</label>
+    <p class="hint full" style="margin:-10px 0 0 28px">Refuses loopback, LAN (10/8, 172.16/12, 192.168/16), link-local and CGNAT addresses. Turn it on when admins shouldn't be able to probe your internal network. Internal monitors will go down.</p>
   </div>
   <div class="sechead" style="margin:28px 0 18px;padding-top:24px;border-top:1px solid var(--line)"><div><h3>Email (SMTP)</h3>
     <p class="hint" style="margin:0">Sends password reset links, security notices and alerts to <a href="/admin/notifications">Email channels</a>. Works with any provider: Gmail, Fastmail, Postmark, SES, Mailgun, your own server.</p></div>
@@ -791,4 +839,83 @@ details.adv[open]>summary{color:var(--fg)}
   </div>
   <div class="formfoot"><button>Save settings</button><button class="ghost" name="action" value="testmail">Save &amp; send test email</button></div>
 </form>
+{{end}}
+
+{{define "noticelist"}}
+<div class="bar-end"><span class="meta">Shown on the dashboards that show one of their groups. Monitors send no alerts during maintenance.</span>
+  <span class="actions"><a class="btn ghost" href="/admin/notices?new&amp;kind=maintenance" data-modal>+ Schedule maintenance</a><a class="btn" href="/admin/notices?new" data-modal>+ Report incident</a></span></div>
+{{if .Notices}}
+<div class="card scroll"><table>
+  {{range .Notices}}
+  <tr>
+    <td><a class="title" href="/admin/notices?id={{.ID}}" data-modal>{{.Title}}</a><span class="meta" style="display:block">{{.When}}</span></td>
+    <td><span class="tag">{{.Kind}}</span></td>
+    <td><span class="pill {{.State}}">{{.State}}</span></td>
+    <td class="hide-sm meta">{{with .Groups}}{{range $i, $g := .}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}every group{{end}}</td>
+    <td class="r"><form method="post" class="actions" style="justify-content:flex-end">
+      <input type="hidden" name="id" value="{{.ID}}">
+      {{if eq .State "active"}}<button class="ghost sm" name="action" value="resolve">{{if .Maintenance}}End now{{else}}Resolve{{end}}</button>{{end}}
+      <a class="btn ghost sm" href="/admin/notices?id={{.ID}}" data-modal>Edit</a>
+      {{template "delete"}}
+    </form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{else}}<div class="card empty"><b>No incidents or maintenance</b>Tell visitors what's going on, or schedule planned work so it doesn't page anyone.</div>{{end}}
+{{end}}
+
+{{define "noticeform"}}
+<form class="card pad" method="post" action="/admin/notices">
+  <h3 style="margin-bottom:18px">{{if .Notice.ID}}Edit {{.Notice.Kind}}{{else if .Notice.Maintenance}}Schedule maintenance{{else}}Report an incident{{end}}</h3>
+  <input type="hidden" name="id" value="{{.Notice.ID}}">
+  {{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+  <div class="fields">
+    <div class="full seg" role="radiogroup" aria-label="Kind">
+      <label><input type="radio" name="kind" value="incident" {{if not .Notice.Maintenance}}checked{{end}}><span>Incident</span></label>
+      <label><input type="radio" name="kind" value="maintenance" {{if .Notice.Maintenance}}checked{{end}}><span>Maintenance</span></label>
+    </div>
+    <label class="full">Title <input name="title" value="{{.Notice.Title}}" required placeholder="Login is slow"></label>
+    <label class="full">Details <textarea name="body" placeholder="What happened, what you're doing, when to expect an update.">{{.Notice.Body}}</textarea><span class="hint">Edit it to post updates. Optional</span></label>
+    <label>Start (UTC) <input name="start" type="datetime-local" value="{{dt .Notice.Start}}"><span class="hint">Empty = now</span></label>
+    <label>End (UTC) <input name="end" type="datetime-local" value="{{dt .Notice.End}}"><span class="hint">Incidents: empty until resolved. Required for maintenance.</span></label>
+    <div class="full" style="display:grid;gap:6px"><span style="font-size:13px;font-weight:600">Affects</span>
+      <div class="seg" role="radiogroup" aria-label="Affects">
+        <label><input type="radio" name="scope" value="all" {{if not .Notice.Groups}}checked{{end}}><span>Every group</span></label>
+        <label><input type="radio" name="scope" value="some" {{if .Notice.Groups}}checked{{end}}><span>Only some groups</span></label>
+      </div>
+    </div>
+    <div class="full f-groups" style="gap:8px">{{$sel := .Notice.Groups}}
+      {{range .AllGroups}}<label class="check"><input type="checkbox" name="groups" value="{{.}}" {{if has $sel .}}checked{{end}}> {{.}}</label>{{end}}
+    </div>
+  </div>
+  <div class="formfoot"><button>Save</button><a class="btn ghost" href="{{or .Back "/admin/notices"}}" data-cancel>Cancel</a>
+    {{if .Notice.ID}}<span style="margin-left:auto">{{template "delete"}}</span>{{end}}</div>
+</form>
+{{end}}
+
+{{define "api"}}
+{{if .NewToken}}<div class="card pad" style="margin-bottom:24px"><h3>New token</h3><p class="hint" style="margin:0 0 10px">Copy it now: it is not shown again.</p><pre class="key">{{.NewToken}}</pre></div>{{end}}
+<div class="card pad" style="margin-bottom:24px">
+  <h3>API tokens</h3>
+  <p class="hint" style="margin:0 0 14px">Send as <code>Authorization: Bearer &lt;token&gt;</code>. A token can read and replace the whole configuration (<code>GET</code>/<code>PUT {{.Base}}/api/v1/config</code>) and scrape <code>{{.Base}}/metrics</code> (Prometheus). Treat it like an admin password.</p>
+  {{if .Tokens}}<div class="scroll"><table style="margin-bottom:14px">
+    {{range .Tokens}}<tr><td><b>{{.Name}}</b></td><td class="meta">made {{ago .Created}}</td><td class="meta">{{if .Used.IsZero}}never used{{else}}used {{ago .Used}}{{end}}</td>
+      <td class="r"><form method="post" class="actions" style="justify-content:flex-end"><input type="hidden" name="id" value="{{.ID}}"><button class="danger sm" name="action" value="revoke">Revoke</button></form></td></tr>{{end}}
+  </table></div>{{end}}
+  <form method="post" class="inline"><input type="hidden" name="action" value="token">
+    <label>Name <input name="name" required placeholder="terraform"></label><button>Create token</button></form>
+</div>
+<div class="card pad" style="margin-bottom:24px">
+  <h3>Backup and restore</h3>
+  <p class="hint" style="margin:0 0 14px">The backup holds monitors, dashboards, alert channels (with their secrets) and incidents. Users, settings and history stay in <code>state.json</code>. Importing replaces all of those; monitors with the same ID keep their history.</p>
+  <div class="actions"><a class="btn ghost" href="/admin/export" download>Download backup</a></div>
+  <form method="post" enctype="multipart/form-data" class="inline" style="margin-top:14px"><input type="hidden" name="action" value="import">
+    <label>Backup file <input type="file" name="file" accept=".json,application/json" required></label><button class="ghost">Import</button></form>
+  <p class="hint" style="margin:10px 0 0">Public JSON status of a dashboard: <code>{{.Base}}/api/v1/status/&lt;address&gt;</code></p>
+</div>
+<div class="card pad">
+  <h3>Recent changes</h3>
+  {{if .Audit}}<div class="scroll"><table>{{range .Audit}}<tr><td class="meta" style="white-space:nowrap">{{ago .Time}}</td><td><b>{{.User}}</b></td><td>{{.Action}}</td></tr>{{end}}</table></div>
+  {{else}}<p class="hint" style="margin:0">Nothing yet.</p>{{end}}
+</div>
 {{end}}
