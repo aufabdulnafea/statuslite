@@ -10,12 +10,13 @@ Thanks for helping! Bug reports, fixes and small focused features are welcome.
 
 ## Development
 
-You need Go 1.26+ (or only Docker).
+You need Go 1.26+ (or only Docker). Node is needed only if you change `web/app.ts`.
 
 ```sh
 go run . -config /dev/null             # http://localhost:8080, data in ./state.json
 go test -race ./...
-docker build --target test .          # what CI runs: gofmt, vet, staticcheck, govulncheck, tests
+npm install && npm run build          # only after editing web/app.ts: regenerates static/app.js
+docker build --target test .          # what CI runs: TypeScript check, gofmt, vet, staticcheck, govulncheck, tests
 ```
 
 Where things live:
@@ -34,7 +35,7 @@ Where things live:
 
 ## Guidelines
 
-- Keep dependencies to a minimum: currently `x/crypto` and `yaml.v3`. A new one needs a good reason.
+- Keep dependencies to a minimum: currently `x/crypto` and `yaml.v3` in Go, and only `typescript` as a dev dependency in npm. A new one needs a good reason.
 - No inline scripts and no CDNs: the Content Security Policy must stay strict.
 - Add a test for every bug fix and every new behaviour. Run `gofmt`.
 - Error messages are shown to users, so write them as plain sentences.

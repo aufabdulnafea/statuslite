@@ -22,7 +22,7 @@ HTTP, TCP and cron-job heartbeats · public and private dashboards · alerts to 
 
 ## Why Upbeat?
 
-- **Tiny and boring to run.** One static binary in a ~12 MB distroless image. No database server, no Node, no CDN. Uses about 20 MB of RAM.
+- **Tiny and boring to run.** One static binary in a ~12 MB distroless image. No database server, no Node at runtime, no CDN. Uses about 20 MB of RAM.
 - **Set up in the browser.** The first account you create is the admin. Monitors, dashboards, alert channels and users are all managed in the web UI. No YAML needed.
 - **Watches what cron can't.** Besides HTTP and TCP checks, *push monitors* go down when a backup or cron job stops reporting in.
 - **Status pages included.** Make as many dashboards as you like. Each is public or private and shows all monitors or only some groups. Only admins see monitor targets and error details.
@@ -137,16 +137,16 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ```sh
 go test -race ./...
-docker build --target test .   # the full CI gate: gofmt, vet, staticcheck, govulncheck, tests
+docker build --target test .   # the full CI gate: TypeScript check, gofmt, vet, staticcheck, govulncheck, tests
 ```
 
-The UI is a single [`ui.html`](ui.html) template with vendored [htmx](https://htmx.org) and the [Alpine.js](https://alpinejs.dev) CSP build. No build step. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The UI is a single [`ui.html`](ui.html) template with vendored [htmx](https://htmx.org) and the [Alpine.js](https://alpinejs.dev) CSP build. The page script is written in TypeScript ([`web/app.ts`](web/app.ts)) and the compiled [`static/app.js`](static/app.js) is committed, so `go build` never needs Node. After editing the script, run `npm install && npm run build`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### CI/CD
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) does everything with Docker:
 
-1. **test**: builds the Dockerfile's `test` stage on every push and pull request.
+1. **test**: builds the Dockerfile's `test` stage on every push and pull request. It type-checks the TypeScript, fails if the committed `static/app.js` is stale, then runs gofmt, vet, staticcheck, govulncheck and the race-enabled tests.
 2. **image**: builds linux/amd64 and arm64 and pushes `ghcr.io/aufabdulnafea/upbeat:{sha-…, latest, x.y.z}` with an SBOM and provenance. Pull requests build but don't push.
 3. **deploy** (optional): on `main`, when the repository variable `DEPLOY_HOST` is set, it SSHes in and runs `docker compose pull && up -d --wait` with the new image.
 
