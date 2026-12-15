@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # static/app.js is compiled from web/app.ts and committed, so `go build` needs no Node.
 # This stage type-checks the TypeScript and fails if the committed app.js is stale.
-FROM node:24-alpine AS ts
+FROM node:26-alpine AS ts
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
